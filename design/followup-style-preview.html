@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nomadics Realty CRM</title>
+<meta name="claude:search" content="A clickable design prototype of a real-estate CRM for realtors. Move between People, Inbox, Tasks, Calendar, Deals, Reporting and Admin, add a person, open a three-column person profile, and see buyer and seller pipelines. Dark top navigation, white panels on light grey, empty states throughout since it holds no data. Similar in spirit to lead-follow-up CRMs used by real estate teams.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a shipped product, calm and dense, built for agents working leads all day.
+   IDEA: a realtor's daily follow-up desk: people list, profile, pipeline, tasks.
+   PICTURE: the working app itself, opening on the People list.
+   COLOUR and TYPE: deep teal nav, white panels on cool grey, one teal-blue accent; Inter (the template's font).
+   LAYOUT: top nav, slim left rail on People, three-column profile, horizontal pipeline board. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f4,#14181c);--panel:light-dark(#fff,#1d2329);--ink:light-dark(#1d2833,#e6ebef);--mute:light-dark(#6b7785,#93a0ad);--line:light-dark(#dfe4ea,#2c343c);--nav:#163a40;--nav2:#0f2c31;--acc:#1590a8;--acc2:#0f7489;--soft:light-dark(#e6f4f7,#163038);--green:#2e9e5b;--red:#d9534f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,ui-sans-serif,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--acc);text-decoration:none}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{position:sticky;top:0;z-index:20;background:var(--nav);color:#d7e6e8;display:flex;align-items:center;gap:4px;height:52px;padding:0 12px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;color:#fff;margin-right:10px;white-space:nowrap}
+.logo b{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:var(--acc);font-size:13px}
+nav.top{display:flex;overflow-x:auto;scrollbar-width:none}
+nav.top a{display:flex;align-items:center;gap:6px;color:#bcd3d6;padding:0 12px;height:52px;font-weight:500;border-bottom:3px solid transparent;white-space:nowrap}
+nav.top a:hover{color:#fff}nav.top a.on{color:#fff;border-color:#4fc3d9;background:var(--nav2)}
+.search{margin-left:auto;position:relative}
+.search input{width:240px;border:0;border-radius:18px;padding:7px 12px 7px 32px;background:#fff;color:#1d2833}
+.search svg{position:absolute;left:10px;top:9px;color:#6b7785}
+.sres{position:absolute;top:40px;left:0;right:0;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0003;padding:6px 0;display:none}
+.qa{display:flex;gap:6px;margin-left:10px}
+.qa button{width:32px;height:32px;border-radius:50%;border:0;background:#24525a;color:#fff;display:grid;place-items:center;cursor:pointer}
+.qa button:hover{background:var(--acc)}
+.me{width:32px;height:32px;border-radius:50%;background:#4fc3d9;color:#0f2c31;display:grid;place-items:center;font-weight:700;font-size:12px;margin-left:6px}
+main{padding:16px;max-width:1500px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--acc)}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}.btn.p:hover{background:var(--acc2)}
+.btn.pill{border-radius:18px}
+.btn:focus-visible,.qa button:focus-visible,nav.top a:focus-visible{outline:2px solid #4fc3d9;outline-offset:2px}
+h1{font-size:22px;margin:0;font-weight:700}
+h3{font-size:14px;margin:0;font-weight:600}
+.muted{color:var(--mute)}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.empty{text-align:center;color:var(--mute);padding:40px 16px}
+.empty>svg{width:40px;height:40px;stroke-width:1.4;margin-bottom:6px}
+/* People */
+.people{display:grid;grid-template-columns:44px minmax(0,1fr) 260px;gap:12px}
+.rail{display:flex;flex-direction:column;gap:4px;padding:8px 6px}
+.rail button{border:0;background:none;padding:8px;border-radius:6px;color:var(--mute);cursor:pointer}
+.rail button.on,.rail button:hover{background:var(--soft);color:var(--acc)}
+.lists{display:none}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:600;color:var(--mute);text-align:left;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto}
+.filters{padding:12px}
+.filters input{width:100%;border:1px solid var(--line);border-radius:6px;padding:7px 10px;background:var(--panel)}
+.chip{display:inline-block;background:var(--soft);color:var(--acc2);border-radius:12px;padding:2px 9px;font-size:12px;font-weight:600}
+:root[data-theme=dark] .chip{color:#7fd6e6}
+/* Person */
+.person{display:grid;grid-template-columns:270px minmax(0,1fr) 290px;gap:12px;align-items:start}
+.pcard{padding:16px}
+.av{width:48px;height:48px;border-radius:50%;background:#e57d6b;color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px;flex:none}
+.sec{border-top:1px solid var(--line);padding:12px 16px}
+.sec h3{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.sec h3 .add{margin-left:auto}
+.add{width:22px;height:22px;border-radius:50%;border:0;background:var(--acc);color:#fff;display:grid;place-items:center;cursor:pointer;font-weight:700}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;margin:0;font-size:13px}
+dt{font-weight:600}dd{margin:0;color:var(--mute)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);padding:0 8px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:10px 12px;cursor:pointer;color:var(--mute);font-weight:500;border-bottom:2px solid transparent;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.tabs button.on{color:var(--ink);border-color:var(--acc)}
+.composer{padding:12px}
+.composer textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:6px;padding:10px;background:light-dark(#fbfcfd,#171c21);resize:vertical}
+.outcomes{display:none;gap:6px;margin-top:8px;flex-wrap:wrap}
+.summary{display:flex;align-items:center;gap:8px;padding:12px 16px;margin-top:12px;color:#7b4fd1;font-weight:600}
+.feedtabs{display:flex;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);color:var(--mute);font-size:13px;overflow-x:auto}
+.feedtabs span.on{color:var(--ink);font-weight:600}
+.side .sec:first-child{border-top:0}
+.nav-arrows{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;font-size:13px;color:var(--mute)}
+/* Deals */
+.dealtabs{display:flex;gap:18px;align-items:center;border-bottom:1px solid var(--line);margin-bottom:14px}
+.dealtabs>button{border:0;background:none;padding:10px 0;font-weight:500;color:var(--mute);border-bottom:2px solid transparent;cursor:pointer}
+.dealtabs>button.on{color:var(--ink);border-color:var(--acc)}
+.board{display:flex;gap:12px;overflow-x:auto;padding-bottom:12px;scroll-snap-type:x proximity}
+.col{flex:0 0 230px;background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:6px;min-height:300px;scroll-snap-align:start}
+.col header{all:unset;display:flex;align-items:flex-start;padding:12px}
+.col header div{flex:1}
+.col .n{font-size:12px;color:var(--mute)}.col .n b{color:var(--green);font-weight:600}
+.addstage{flex:0 0 200px;display:grid;place-items:center;color:var(--acc);font-weight:500;border:1px dashed var(--line);border-radius:6px;cursor:pointer}
+/* Tasks, calendar, inbox */
+.subtabs{display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:16px;align-items:center}
+.subtabs>button{border:0;background:none;padding:10px 0;color:var(--mute);font-weight:500;border-bottom:2px solid transparent;cursor:pointer}
+.subtabs>button.on{color:var(--ink);border-color:var(--acc)}
+.cal{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px}
+.mini{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:12px;gap:4px;padding:12px}
+.mini span{padding:5px 0;border-radius:50%}.mini .t{background:var(--acc);color:#fff}.mini .o{color:var(--mute);opacity:.6}
+.week{display:grid;grid-template-columns:56px repeat(7,minmax(0,1fr));font-size:12px}
+.week div{border-left:1px solid var(--line);border-bottom:1px solid var(--line);height:44px;padding:4px}
+.week .h{height:auto;font-weight:600;text-align:center;padding:10px 4px}.week .h.t{color:var(--acc);border-bottom:2px solid var(--acc)}
+.week .tm{border-left:0;color:var(--mute);text-align:right;padding-right:6px}
+.week .tc{background:light-dark(#f2fafc,#18282d)}
+.inbox{display:grid;grid-template-columns:200px 300px minmax(0,1fr) 260px;min-height:520px}
+.inbox>div{border-right:1px solid var(--line)}.inbox>div:last-child{border:0}
+.folder{padding:7px 14px;cursor:pointer;display:flex;justify-content:space-between}.folder.on{background:var(--soft);color:var(--acc2);font-weight:600}
+.admin-nav{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:-16px -16px 16px;padding:0 16px;background:var(--panel)}
+.admin-nav button{border:0;background:none;padding:12px;color:var(--mute);font-weight:500;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+.admin-nav button.on{color:var(--ink);border-color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.stat{padding:14px}.stat b{display:block;font-size:26px;margin-top:4px}
+/* Modal */
+.mask{position:fixed;inset:0;background:#0008;display:none;place-items:center;z-index:50;padding:16px}
+.mask.on{display:grid}
+.modal{background:var(--panel);border-radius:8px;width:min(560px,100%);box-shadow:0 20px 50px #0005}
+.modal .hd{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);font-weight:600}
+.modal .hd button{margin-left:auto;border:0;background:none;font-size:20px;cursor:pointer;color:var(--mute)}
+.modal .bd{padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal .bd .full{grid-column:1/-1}
+.modal input,.modal select{width:100%;border:1px solid var(--line);border-radius:6px;padding:9px 10px;background:var(--panel);font-size:16px}
+.modal label{font-size:12px;font-weight:600;color:var(--mute);display:block;margin-bottom:3px}
+.modal .ft{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+.note{font-size:12px;color:var(--mute);text-align:center;margin:18px 0 4px}
+@media(max-width:1100px){.person{grid-template-columns:240px minmax(0,1fr)}.person .side{grid-column:1/-1}.inbox{grid-template-columns:170px 240px minmax(0,1fr)}.inbox>div:last-child{display:none}.people{grid-template-columns:44px minmax(0,1fr)}.people .filters{display:none}}
+@media(max-width:760px){.search input{width:150px}.logo span{display:none}.person,.cal{grid-template-columns:minmax(0,1fr)}.inbox{grid-template-columns:minmax(0,1fr)}.inbox>div:nth-child(n+3){display:none}.stats{grid-template-columns:1fr 1fr}.qa button:not(:first-child){display:none}}
+@media(max-width:600px){.search{display:none}nav.top a span{display:none}nav.top a{padding:0 11px}.people{grid-template-columns:minmax(0,1fr)}.rail{display:none}.modal .bd{grid-template-columns:1fr}main{padding:10px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.6c2 .6 3.2 2.4 3.5 5.4"/></symbol>
+<symbol id="inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/></symbol>
+<symbol id="tasks" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></symbol>
+<symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="deals" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-5h4v5"/></symbol>
+<symbol id="chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 10h.1a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 1z"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></symbol>
+<symbol id="msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+<symbol id="mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+<symbol id="note" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 13h8M8 17h5"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+<symbol id="spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+<symbol id="filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
+</defs></svg>
+
+<header>
+  <a class="logo" href="#people"><b>N</b><span>Nomadics Realty</span></a>
+  <nav class="top" id="topnav"></nav>
+  <div class="search"><svg class="i"><use href="#search"/></svg><input id="q" placeholder="Search" aria-label="Search people"><div class="sres" id="sres"></div></div>
+  <div class="qa">
+    <button title="Add person" data-open="addPerson"><svg class="i"><use href="#plus"/></svg></button>
+    <button title="Text"><svg class="i"><use href="#msg"/></svg></button>
+    <button title="Call"><svg class="i"><use href="#phone"/></svg></button>
+    <button title="Notifications"><svg class="i"><use href="#bell"/></svg></button>
+  </div>
+  <span class="me" title="You">NR</span>
+</header>
+
+<main>
+<!-- PEOPLE -->
+<section class="view" id="v-people">
+  <div class="people">
+    <div class="panel rail" id="rail"></div>
+    <div class="panel">
+      <div class="row" style="padding:14px 16px;justify-content:space-between">
+        <div class="row"><svg class="i" style="color:var(--mute)"><use href="#people"/></svg><h1 id="listName">All People</h1></div>
+        <button class="btn pill" style="color:var(--acc);border-color:var(--acc)"><svg class="i"><use href="#plus"/></svg>New List</button>
+      </div>
+      <div class="row" style="padding:0 16px 12px;justify-content:space-between">
+        <div class="row muted">Showing <b style="color:var(--ink)" id="count">0</b> people
+          <button class="btn" title="Bulk email"><svg class="i"><use href="#mail"/></svg></button>
+          <button class="btn" title="Bulk text"><svg class="i"><use href="#msg"/></svg></button>
+          <button class="btn" title="Export">Export</button></div>
+        <div class="row"><button class="btn">Columns</button><button class="btn">Everyone ▾</button><button class="btn"><svg class="i"><use href="#filter"/></svg>Filters</button></div>
+      </div>
+      <div class="scroll"><table>
+        <thead><tr><th style="width:28px"><input type="checkbox" aria-label="Select all"></th><th>Name</th><th>Phone</th><th>Email</th><th>Stage</th><th>Source</th><th>Created ↓</th><th>Last activity</th></tr></thead>
+        <tbody id="ptable"></tbody>
+      </table></div>
+    </div>
+    <div class="panel filters"><input placeholder="Add a filter"><div class="empty"><svg class="i"><use href="#filter"/></svg><div>No filters added yet</div></div></div>
+  </div>
+</section>
+
+<!-- PERSON -->
+<section class="view" id="v-person">
+  <div class="person">
+    <div class="panel">
+      <div class="pcard row" style="flex-wrap:nowrap"><span class="av" id="pAv">NP</span><div><h1 id="pName" style="font-size:19px">New Person</h1><div class="muted" style="font-size:12px">Last communication: none yet</div></div></div>
+      <div style="padding:0 16px 14px;display:grid;gap:7px;font-size:13px">
+        <div class="row"><svg class="i muted"><use href="#phone"/></svg><a href="#person" id="pPhone">Add phone</a></div>
+        <div class="row"><svg class="i muted"><use href="#mail"/></svg><a href="#person" id="pEmail">Add email</a></div>
+        <div class="row"><svg class="i muted"><use href="#pin"/></svg><a href="#person">Add address</a></div>
+      </div>
+      <div class="sec"><h3><svg class="i"><use href="#people"/></svg>Relationships<button class="add">+</button></h3><div class="muted" style="font-size:13px">No relationships</div></div>
+      <div class="sec"><h3><svg class="i"><use href="#list"/></svg>Details</h3>
+        <dl><dt>Stage</dt><dd id="pStage">Lead</dd><dt>Assigned to</dt><dd>You</dd><dt>Source</dt><dd id="pSource">Unspecified</dd><dt>Price</dt><dd>—</dd><dt>Timeframe</dt><dd>—</dd><dt>Tags</dt><dd><button class="add" style="width:20px;height:20px">+</button></dd></dl></div>
+      <div class="sec"><h3>Financing<span class="muted" style="margin-left:auto">▾</span></h3></div>
+      <div class="sec"><h3>Background<span class="muted" style="margin-left:auto">▾</span></h3><div class="muted" style="font-size:13px">Add background</div></div>
+      <div class="sec"><h3>Custom fields<span class="muted" style="margin-left:auto">▾</span></h3><dl><dt>Birthday</dt><dd>—</dd><dt>Home anniversary</dt><dd>—</dd><dt>Kids</dt><dd>—</dd><dt>Pets</dt><dd>—</dd><dt>Referred by</dt><dd>—</dd></dl></div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="tabs" id="ctabs">
+          <button class="on" data-t="note"><svg class="i"><use href="#note"/></svg>Create Note</button>
+          <button data-t="email"><svg class="i"><use href="#mail"/></svg>Send Email</button>
+          <button data-t="text"><svg class="i"><use href="#msg"/></svg>Text</button>
+          <button data-t="call"><svg class="i"><use href="#phone"/></svg>Log Call</button>
+        </div>
+        <div class="composer">
+          <textarea id="ctext" placeholder="Add notes or type @name to notify"></textarea>
+          <div class="outcomes" id="outcomes"><button class="btn pill">No answer</button><button class="btn pill">Left message</button><button class="btn pill">Bad number</button><button class="btn pill">Talked</button></div>
+          <div class="row" style="justify-content:space-between;margin-top:10px"><span class="muted" style="font-size:12px" id="chint">Notes are only visible to your team</span><button class="btn p" id="csend">Create Note</button></div>
+        </div>
+      </div>
+      <div class="panel summary"><svg class="i"><use href="#spark"/></svg>Smart summary<span class="muted" style="margin-left:auto;font-weight:400;font-size:12px">Appears once there is activity</span></div>
+      <div class="panel" style="margin-top:12px">
+        <div class="feedtabs"><span class="on">All</span><span>Emails 0</span><span>Texts 0</span><span>Calls 0</span><span>Notes 0</span><span>Tasks 0</span><span>Appointments 0</span><span style="margin-left:auto">Filters ▾</span></div>
+        <div id="feed"><div class="empty"><svg class="i"><use href="#clock"/></svg><div>No activity yet. Notes, emails, texts and calls show here.</div></div></div>
+      </div>
+    </div>
+    <div class="panel side">
+      <div class="nav-arrows"><a href="#people">‹ Back to list</a><span id="pIdx">Person 1 of 1</span></div>
+      <div id="sideSecs"></div>
+    </div>
+  </div>
+</section>
+
+<!-- INBOX -->
+<section class="view" id="v-inbox"><div class="panel inbox">
+  <div style="padding:10px 0"><div class="folder on">My Inbox <span>0</span></div><div class="folder">Assigned</div><div class="folder">Drafts</div><div class="folder">Sent</div><div class="folder">Closed</div></div>
+  <div><div class="row" style="padding:10px"><button class="btn p">All</button><button class="btn">Unread</button></div><div class="empty"><svg class="i"><use href="#inbox"/></svg><div>No conversations yet</div></div></div>
+  <div class="empty" style="align-self:center">Select a conversation to read and reply by text or email.</div>
+  <div style="padding:16px" class="muted">Contact details show here.</div>
+</div></section>
+
+<!-- TASKS -->
+<section class="view" id="v-tasks">
+  <div class="subtabs"><button class="on">Today's Tasks</button><button>Overdue</button><button>Future (0)</button><span style="margin-left:auto" class="row"><button class="btn">Filters ▾</button><button class="btn">Me ▾</button><button class="btn p" data-open="addTask"><svg class="i"><use href="#plus"/></svg>Task</button></span></div>
+  <div class="panel" style="max-width:640px;margin:0 auto"><div class="row" style="padding:12px 16px;border-bottom:1px solid var(--line)"><svg class="i"><use href="#clock"/></svg><h3>Today's Tasks</h3></div>
+  <div class="empty"><svg class="i"><use href="#clock"/></svg><div>No tasks found, nice work!</div></div></div>
+</section>
+
+<!-- CALENDAR -->
+<section class="view" id="v-calendar"><div class="cal">
+  <div class="panel"><div class="row" style="padding:12px 12px 0;justify-content:space-between"><b id="mLabel"></b><span class="muted">‹ ›</span></div><div class="mini" id="mini"></div>
+    <div class="subtabs" style="margin:0 12px"><button class="on">Schedule</button><button>Filters</button></div>
+    <div class="empty"><svg class="i"><use href="#cal"/></svg><div>No events for today or tomorrow</div><button class="btn pill" style="margin-top:10px;color:var(--acc)" data-open="addAppt">+ Appointment</button></div></div>
+  <div class="panel"><div class="row" style="padding:12px;justify-content:space-between"><h1 id="wLabel" style="font-size:18px"></h1><div class="row"><button class="btn">Day</button><button class="btn p">Week</button><button class="btn">Month</button></div><div class="row"><button class="btn">Today</button><button class="btn p" data-open="addAppt">+</button></div></div><div class="scroll"><div class="week" id="week" style="min-width:640px"></div></div></div>
+</div></section>
+
+<!-- DEALS -->
+<section class="view" id="v-deals">
+  <div class="dealtabs" id="dtabs"><button class="on" data-p="buyers">Buyers</button><button data-p="sellers">Sellers</button><button data-p="leases">Leases</button><svg class="i muted"><use href="#gear"/></svg><span style="margin-left:auto" class="row"><button class="btn">Deal reporting</button><button class="btn">All deals ▾</button><button class="btn">Everyone ▾</button></span></div>
+  <div class="board" id="board"></div>
+</section>
+
+<!-- REPORTING -->
+<section class="view" id="v-reporting">
+  <div class="row" style="justify-content:space-between"><h1>Reporting</h1><button class="btn">Last 30 days ▾</button></div>
+  <div class="stats"><div class="panel stat">New leads<b>0</b></div><div class="panel stat">Calls made<b>0</b></div><div class="panel stat">Appointments<b>0</b></div><div class="panel stat">Closed volume<b>$0</b></div></div>
+  <div class="panel empty"><svg class="i"><use href="#chart"/></svg><div>Charts for lead sources, agent activity, speed to lead and deals fill in as you work.</div></div>
+</section>
+
+<!-- ADMIN -->
+<section class="view" id="v-admin">
+  <div class="admin-nav" id="anav"></div>
+  <div id="abody"></div>
+</section>
+<p class="note">Design preview only: no data, no sign-in, nothing is saved.</p>
+</main>
+
+<div class="mask" id="addPerson"><form class="modal" data-f="person"><div class="hd"><svg class="i"><use href="#people"/></svg>&nbsp;Add Person<button type="button" data-close>×</button></div>
+  <div class="bd"><div><label for="fn">First name</label><input id="fn" required></div><div><label for="ln">Last name</label><input id="ln"></div>
+  <div><label for="em">Email</label><input id="em" type="email"></div><div><label for="ph">Phone</label><input id="ph" type="tel"></div>
+  <div><label for="src">Lead source</label><select id="src"></select></div><div><label for="stg">Stage</label><select id="stg"></select></div></div>
+  <div class="ft"><button type="button" class="btn" data-close>Cancel</button><button class="btn p">Add Person</button></div></form></div>
+<div class="mask" id="addDeal"><form class="modal" data-f="deal"><div class="hd">Add Deal<button type="button" data-close>×</button></div>
+  <div class="bd"><div class="full"><label for="dn">Property address or deal name</label><input id="dn" required></div>
+  <div><label>Price</label><input inputmode="decimal" placeholder="$"></div><div><label>Commission</label><input inputmode="decimal" placeholder="$ or %"></div>
+  <div><label>Offer accepted</label><input type="date"></div><div><label>Conditions removed</label><input type="date"></div>
+  <div><label>Deposit due</label><input type="date"></div><div><label>Possession</label><input type="date"></div>
+  <div><label>Stage</label><select id="dstage"></select></div><div><label>People</label><input placeholder="Search people"></div></div>
+  <div class="ft"><button type="button" class="btn" data-close>Cancel</button><button class="btn p">Add Deal</button></div></form></div>
+<div class="mask" id="addTask"><form class="modal" data-f="x"><div class="hd">New Task<button type="button" data-close>×</button></div>
+  <div class="bd"><div class="full"><label>Task</label><input placeholder="Call back about showing"></div><div><label>Type</label><select><option>Call</option><option>Text</option><option>Email</option><option>Showing</option><option>Follow up</option></select></div><div><label>Due</label><input type="date"></div><div class="full"><label>Person</label><input placeholder="Search people"></div></div>
+  <div class="ft"><button type="button" class="btn" data-close>Cancel</button><button class="btn p">Create Task</button></div></form></div>
+<div class="mask" id="addAppt"><form class="modal" data-f="x"><div class="hd">New Appointment<button type="button" data-close>×</button></div>
+  <div class="bd"><div class="full"><label>Title</label><input placeholder="Showing, listing appointment, consult"></div><div><label>Date</label><input type="date"></div><div><label>Time</label><input type="time"></div><div class="full"><label>Location</label><input></div></div>
+  <div class="ft"><button type="button" class="btn" data-close>Cancel</button><button class="btn p">Create</button></div></form></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ico=n=>`<svg class="i"><use href="#${n}"/></svg>`;
+const NAV=[["people","People","people"],["inbox","Inbox","inbox"],["tasks","Tasks","tasks"],["calendar","Calendar","cal"],["deals","Deals","deals"],["reporting","Reporting","chart"],["admin","Admin","gear"]];
+const STAGES=["Lead","Hot prospect","Nurture","Active client","Pending","Closed","Past client","Sphere","Trash"];
+const SOURCES=["Unspecified","Website","Realtor.ca","Referral","Sphere","Open house","Instagram","Facebook","Zillow","Sign call","Past client"];
+const PIPES={buyers:[["New lead","#a78bfa"],["Pre-approval","#f59e8b"],["Showings","#818cf8"],["Offer made","#fbbf24"],["Conditional","#38bdf8"],["Firm / Pending","#facc15"],["Closed","#4ade80"],["Inactive","#f87171"]],
+ sellers:[["Listing appointment","#a78bfa"],["Signed listing","#f59e8b"],["Listed","#818cf8"],["Offer accepted","#fbbf24"],["Firm / Pending","#facc15"],["Closed","#4ade80"],["Expired","#f87171"]],
+ leases:[["Searching","#a78bfa"],["Applied","#fbbf24"],["Leased","#4ade80"],["Inactive","#f87171"]]};
+const LISTS=[["people","All people"],["clock","Recently contacted"],["spark","New leads"],["folder","Hot prospects"],["folder","Nurture"],["folder","Past clients"],["filter","Smart lists"]];
+const ADMIN={"Overview":"Team, lead routing and account settings.","Lead flow":"Where leads come from and who they go to. Connect your website, Realtor.ca and portals here.","Groups":"Group agents for round-robin lead routing.","Team":"Invite agents and assistants.","Action plans":"Drip sequences of emails, texts and tasks (from the template's Sequences).","Automations":"Trigger action plans when a stage, tag or source changes.","Ponds":"Shared lead ponds anyone on the team can claim.","Email templates":"Reusable emails with merge fields.","Text templates":"Reusable texts with merge fields.","Agreements":"Send listing and buyer agreements for e-signature (from the template).","Booking page":"Public page where clients book showings and consults (from the template).","Integrations":"Gmail, Google Calendar, Quo texting and calls, AI assistants."};
+let people=[],cur=null,pipe="buyers",admin="Email templates";
+
+$('#topnav').innerHTML=NAV.map(([h,l,i])=>`<a href="#${h}" data-v="${h}">${ico(i)}<span>${l}</span></a>`).join('');
+$('#rail').innerHTML=LISTS.map(([i,l],k)=>`<button title="${l}" class="${k?'':'on'}">${ico(i)}</button>`).join('');
+$('#src').innerHTML=SOURCES.map(s=>`<option>${s}</option>`).join('');
+$('#stg').innerHTML=STAGES.map(s=>`<option>${s}</option>`).join('');
+
+function renderPeople(){
+  $('#count').textContent=people.length;
+  $('#ptable').innerHTML=people.length?people.map((p,k)=>`<tr style="cursor:pointer" data-k="${k}"><td><input type="checkbox" aria-label="Select"></td><td><div class="row" style="flex-wrap:nowrap"><span class="av" style="width:30px;height:30px;font-size:12px">${esc(ini(p))}</span><div><a>${esc(p.fn+' '+p.ln)}</a><div class="muted" style="font-size:12px">${esc(p.src)}</div></div></div></td><td>${esc(p.ph||'')}</td><td>${esc(p.em||'')}</td><td><span class="chip">${esc(p.stg)}</span></td><td>${esc(p.src)}</td><td class="muted">Just now</td><td class="muted">—</td></tr>`).join('')
+  :`<tr><td colspan="8"><div class="empty">${ico('people')}<div style="font-weight:600;color:var(--ink)">No people yet</div><div>Add someone, or connect a lead source in Admin.</div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn p" data-open="addPerson">${ico('plus')}Add person</button><a class="btn" href="#person">Preview a blank profile</a></div></div></td></tr>`;
+}
+const ini=p=>((p.fn||'?')[0]+(p.ln||'')[0]||'').toUpperCase();
+function renderPerson(){
+  const p=cur||{fn:'New',ln:'Person',stg:'Lead',src:'Unspecified'};
+  $('#pName').textContent=p.fn+' '+p.ln;$('#pAv').textContent=ini(p);
+  $('#pPhone').textContent=p.ph||'Add phone';$('#pEmail').textContent=p.em||'Add email';
+  $('#pStage').textContent=p.stg;$('#pSource').textContent=p.src;
+  $('#pIdx').textContent=cur?`Person ${people.indexOf(cur)+1} of ${people.length}`:'Blank profile';
+}
+$('#sideSecs').innerHTML=[["tasks","Tasks","No upcoming tasks"],["cal","Appointments","No appointments"],["folder","Files","No files yet, drag some here"],["deals","Deals","No deals yet"],["people","Collaborators","No collaborators"],["spark","Action plans","No action plans running"],["note","Agreements","No agreements sent"],["chart","Website activity","No website activity yet"]]
+ .map(([i,t,e])=>`<div class="sec"><h3>${ico(i)}${t}<button class="add" ${t==='Tasks'?'data-open="addTask"':t==='Deals'?'data-open="addDeal"':t==='Appointments'?'data-open="addAppt"':''}>+</button></h3><div class="muted" style="font-size:13px">${e}</div></div>`).join('');
+
+const CT={note:["Add notes or type @name to notify","Create Note","Notes are only visible to your team"],email:["Write your email, or pick a template","Send Email","Sent from your connected Gmail"],text:["Write your text","Send Text","Sent from your Quo number"],call:["Add call notes","Log Call","Calls through Quo log here on their own"]};
+$('#ctabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#ctabs button').forEach(x=>x.classList.toggle('on',x===b));const c=CT[b.dataset.t];$('#ctext').placeholder=c[0];$('#csend').textContent=c[1];$('#chint').textContent=c[2];$('#outcomes').style.display=b.dataset.t==='call'?'flex':'none'};
+$('#csend').onclick=()=>{const t=$('#ctext').value.trim();if(!t)return;const kind=$('#csend').textContent;$('#feed').insertAdjacentHTML('afterbegin',`<div class="sec row" style="align-items:flex-start;flex-wrap:nowrap"><span class="me" style="margin:0;width:28px;height:28px">NR</span><div><b>You</b> <span class="muted" style="font-size:12px">· ${esc(kind)} · just now</span><div>${esc(t)}</div></div></div>`);$('#feed .empty')?.remove();$('#ctext').value=''};
+
+function renderBoard(){
+  $$('#dtabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===pipe));
+  $('#dstage').innerHTML=PIPES[pipe].map(s=>`<option>${s[0]}</option>`).join('');
+  $('#board').innerHTML=PIPES[pipe].map(([n,c])=>`<div class="col" style="--c:${c}"><header><div><h3>${n}</h3><div class="n">0 deals <b>$0</b></div></div><button class="add" data-open="addDeal" title="Add deal">+</button></header><div class="empty" style="padding:30px 10px">No deals, <a href="#deals" data-open="addDeal">add deal</a></div></div>`).join('')+`<div class="addstage">+ Add a stage</div>`;
+}
+$('#dtabs').onclick=e=>{const b=e.target.closest('button[data-p]');if(b){pipe=b.dataset.p;renderBoard()}};
+
+function renderAdmin(){
+  $('#anav').innerHTML=Object.keys(ADMIN).map(k=>`<button class="${k===admin?'on':''}">${k}</button>`).join('');
+  const tbl=/templates/.test(admin)?`<div class="scroll"><table><thead><tr><th>Template</th><th>Folder</th><th>Action plans</th><th>Sent</th><th>Opens</th><th>Clicks</th><th>Replies</th></tr></thead><tbody><tr><td colspan="7"><div class="empty">${ico('mail')}<div>No templates yet</div></div></td></tr></tbody></table></div>`
+   :admin==='Automations'?`<div class="scroll"><table><thead><tr><th>Name</th><th>Actions</th><th>Times run</th><th>Enabled</th></tr></thead><tbody><tr><td colspan="4"><div class="empty">${ico('spark')}<div>No automations yet</div></div></td></tr></tbody></table></div>`
+   :`<div class="empty">${ico('gear')}<div>${ADMIN[admin]}</div></div>`;
+  $('#abody').innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><div><h1>${admin}</h1><div class="muted">${ADMIN[admin]}</div></div><button class="btn p">${ico('plus')}${admin.replace(/s$/,'')}</button></div><div class="panel">${tbl}</div>`;
+}
+$('#anav').onclick=e=>{const b=e.target.closest('button');if(b){admin=b.textContent;renderAdmin()}};
+
+function renderCal(){
+  const t=new Date(),y=t.getFullYear(),m=t.getMonth(),first=new Date(y,m,1).getDay(),dim=new Date(y,m+1,0).getDate(),prev=new Date(y,m,0).getDate();
+  $('#mLabel').textContent=t.toLocaleString('en',{month:'long',year:'numeric'});
+  let c='SMTWTFS'.split('').map(d=>`<span class="muted">${d}</span>`).join('');
+  for(let i=0;i<42;i++){const d=i-first+1;c+=d<1?`<span class="o">${prev+d}</span>`:d>dim?`<span class="o">${d-dim}</span>`:`<span class="${d===t.getDate()?'t':''}">${d}</span>`}
+  $('#mini').innerHTML=c;
+  const s=new Date(y,m,t.getDate()-t.getDay());$('#wLabel').textContent=t.toLocaleString('en',{month:'long',year:'numeric'});
+  let w='<div class="h tm"></div>';const days=[];for(let i=0;i<7;i++){const d=new Date(s);d.setDate(s.getDate()+i);days.push(d);w+=`<div class="h ${d.toDateString()===t.toDateString()?'t':''}">${d.toLocaleString('en',{weekday:'short'})} ${d.getDate()}</div>`}
+  for(let h=8;h<19;h++){w+=`<div class="tm">${h%12||12}${h<12?'am':'pm'}</div>`+days.map(d=>`<div class="${d.toDateString()===t.toDateString()?'tc':''}"></div>`).join('')}
+  $('#week').innerHTML=w;
+}
+
+function show(){
+  let v=location.hash.slice(1)||'people';if(!$('#v-'+v))v='people';
+  $$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
+  const navv=v==='person'?'people':v;$$('#topnav a').forEach(a=>a.classList.toggle('on',a.dataset.v===navv));
+  if(v==='person')renderPerson();
+}
+document.addEventListener('click',e=>{
+  const o=e.target.closest('[data-open]');if(o){e.preventDefault();$('#'+o.dataset.open).classList.add('on');$('#'+o.dataset.open+' input')?.focus();return}
+  if(e.target.closest('[data-close]')||e.target.classList.contains('mask')){$$('.mask').forEach(m=>m.classList.remove('on'));return}
+  const r=e.target.closest('#ptable tr[data-k]');if(r&&!e.target.matches('input')){cur=people[+r.dataset.k];location.hash='person';renderPerson()}
+  const s=e.target.closest('#sres [data-k]');if(s){cur=people[+s.dataset.k];$('#sres').style.display='none';$('#q').value='';location.hash='person';renderPerson()}
+  if(e.target.closest('a[href="#person"]')&&!e.target.closest('.panel.pcard')&&e.target.closest('#v-people'))cur=null;
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$$('.mask').forEach(m=>m.classList.remove('on'))});
+$$('form.modal').forEach(f=>f.onsubmit=e=>{e.preventDefault();
+  if(f.dataset.f==='person'){const p={fn:$('#fn').value.trim(),ln:$('#ln').value.trim(),em:$('#em').value.trim(),ph:$('#ph').value.trim(),src:$('#src').value,stg:$('#stg').value};people.unshift(p);cur=p;renderPeople();location.hash='person';renderPerson()}
+  f.reset();f.closest('.mask').classList.remove('on')});
+$('#q').oninput=()=>{const q=$('#q').value.trim().toLowerCase(),r=$('#sres');if(!q){r.style.display='none';return}
+  const hits=people.map((p,k)=>[p,k]).filter(([p])=>(p.fn+' '+p.ln+' '+(p.em||'')+' '+(p.ph||'')).toLowerCase().includes(q));
+  r.innerHTML=hits.length?hits.map(([p,k])=>`<div class="folder" data-k="${k}">${esc(p.fn+' '+p.ln)}<span class="muted">${esc(p.em||p.ph||'')}</span></div>`).join(''):`<div class="muted" style="padding:8px 14px">No people match</div>`;r.style.display='block'};
+$('#q').onblur=()=>setTimeout(()=>$('#sres').style.display='none',200);
+$$('.subtabs').forEach(t=>t.onclick=e=>{const b=e.target.closest('button');if(b&&!b.dataset.open&&b.parentElement===t){[...t.children].filter(x=>x.tagName==='BUTTON').forEach(x=>x.classList.toggle('on',x===b))}});
+renderPeople();renderBoard();renderAdmin();renderCal();show();addEventListener('hashchange',show);
+}
+</script>
+</body>
+</html>

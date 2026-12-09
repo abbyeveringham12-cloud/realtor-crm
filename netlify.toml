@@ -1,0 +1,5 @@
+[build]
+  command = "npm run build"
+  # To save Netlify build credits, uncomment the next line so only the production branch builds
+  # (deploy previews and branch deploys are skipped).
+  # ignore = 'test "$CONTEXT" != "production"'

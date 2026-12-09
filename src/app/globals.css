@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+@theme {
+  /* Defaults only: the real brand colours and font come from brand.config.ts (injected in app/layout.tsx). */
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #eff6ff;
+  --color-brand-200: #bfdbfe;
+  --color-brand-500: #2563eb;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1e3a8a;
+  --color-brand-sky: #bfdbfe;
+  --color-brand-pink: #f472b6;
+  --color-brand-navy: #1e3a8a;
+  --color-nav: #1e3a8a;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  /* The dashboard growth-goal tracker keeps its original type so its layout doesn't shift. */
+  --font-inter: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* HubSpot-style contrast: white cards on a neutral light grey (no blue tint), slightly bolder and darker text, firmer borders. */
+body {
+  @apply bg-[#ebebeb] text-slate-900 antialiased;
+  font-weight: 500;
+}
+
+@utility input {
+  @apply w-full rounded-md border-[1.5px] border-neutral-300 bg-white px-3 py-1.5 text-sm shadow-xs outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+}
+@utility label {
+  @apply mb-1 block text-xs font-semibold text-slate-600;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand-600 font-semibold text-white hover:bg-brand-700;
+}
+@utility btn-secondary {
+  @apply btn border-[1.5px] border-neutral-300 bg-white font-semibold text-slate-800 hover:bg-slate-50;
+}
+@utility btn-danger {
+  @apply btn text-red-600 hover:bg-red-50;
+}
+@utility card {
+  @apply rounded-lg border-2 border-[#d6d6d6] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.07)];
+}
+
+/*
+ * Darker muted text and firmer lines everywhere except the dashboard growth-goal tracker
+ * (wrapped in .font-inter), which keeps its original look.
+ */
+@layer utilities {
+  .text-slate-400:not(.font-inter *) { color: var(--color-slate-500); }
+  .text-slate-500:not(.font-inter *) { color: var(--color-slate-700); }
+  .text-slate-600:not(.font-inter *) { color: var(--color-slate-800); }
+  .border-slate-100:not(.font-inter *) { border-color: var(--color-neutral-200); }
+  .border-slate-200:not(.font-inter *) { border-color: var(--color-neutral-300); }
+  .border-slate-300:not(.font-inter *) { border-color: var(--color-neutral-300); }
+  .divide-slate-100:not(.font-inter *) > :not(:last-child) { border-color: var(--color-neutral-200); }
+  .divide-slate-200:not(.font-inter *) > :not(:last-child) { border-color: var(--color-neutral-300); }
+  .font-inter { font-weight: 400; }
+  .font-inter .card, .font-inter.card { border-width: 1px; border-color: var(--color-slate-200); box-shadow: none; }
+}
+
+/* Rich text written in the CRM (task notes, notes, emails) */
+.rich-text[data-empty]::before {
+  content: attr(data-placeholder);
+  @apply pointer-events-none absolute text-slate-400;
+}
+.rich-text ul { @apply ml-5 list-disc; }
+.rich-text ol { @apply ml-5 list-decimal; }
+.rich-text a { @apply text-brand-700 underline; }
+.rich-text blockquote { @apply border-l-2 border-slate-300 pl-3 text-slate-500; }
+.rich-text p { @apply my-1; }
+
+/* Email signatures are table layouts with inline styles: undo Tailwind's resets inside them. */
+.email-html img { display: inline-block; max-width: none; }
+.email-html table { border-collapse: separate; }
+.email-html p { margin: 0; }
+.email-html a { color: inherit; }
+
+/* Always-visible scroll bars (macOS hides them by default when a mouse is plugged in). */
+.scrollbar-visible::-webkit-scrollbar {
+  height: 14px;
+  width: 14px;
+}
+.scrollbar-visible::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+.scrollbar-visible::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border: 3px solid #f1f5f9;
+  border-radius: 8px;
+}
+.scrollbar-visible::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-visible {
+    scrollbar-color: #94a3b8 #f1f5f9;
+  }
+}
+.no-native-scrollbar {
+  scrollbar-width: none;
+}
+.no-native-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Agreement text on the signing page and in the CRM (headings and spacing like the PDF). */
+.agreement-doc { font-size: 0.92rem; line-height: 1.6; color: #1f2937; }
+.agreement-doc h1 { font-size: 1.4rem; font-weight: 700; text-align: center; color: var(--color-brand-navy); margin: 0 0 1rem; }
+.agreement-doc h2 { font-size: 1rem; font-weight: 700; color: var(--color-brand-navy); margin: 1.25rem 0 0.25rem; }
+.agreement-doc h3 { font-size: 0.95rem; font-weight: 700; margin: 1rem 0 0.25rem; }
+.agreement-doc p { margin: 0.5rem 0; }
+
+/* Confidential mode page: no selecting, no printing. */
+.confidential { -webkit-user-select: none; user-select: none; }
+@media print { .confidential { display: none !important; } }
