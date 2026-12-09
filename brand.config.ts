@@ -11,7 +11,7 @@ export const brand = {
   /** Short company name, used in sentences: "Sign for Acme", "Booked through the Acme booking page". */
   name: "Abbys CRM",
   /** Legal name, printed on agreement signature blocks and email footers. */
-  legalName: "Abbys CRM Inc.",
+  legalName: "Abbys CRM",
   /** What the app is called: browser tab, invite emails, AI assistant connections. */
   appName: "Abbys CRM",
   /** Letters shown beside the logo in the top bar and on the sign-in page. Leave "" for logo only. */
