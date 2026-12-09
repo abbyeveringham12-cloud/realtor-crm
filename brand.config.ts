@@ -9,13 +9,13 @@
 
 export const brand = {
   /** Short company name, used in sentences: "Sign for Acme", "Booked through the Acme booking page". */
-  name: "Nomadics Realty",
+  name: "Abbys CRM",
   /** Legal name, printed on agreement signature blocks and email footers. */
-  legalName: "Nomadics Realty Inc.",
+  legalName: "Abbys CRM Inc.",
   /** What the app is called: browser tab, invite emails, AI assistant connections. */
-  appName: "Nomadics Realty CRM",
+  appName: "Abbys CRM",
   /** Letters shown beside the logo in the top bar and on the sign-in page. Leave "" for logo only. */
-  headerText: "NOMADICS REALTY",
+  headerText: "ABBYS CRM",
   /** Logo file in /public, shown in the top bar, sign-in page and public pages. */
   logo: "/logo.svg",
   /** Public phone number for customers ("Questions? Call 555-555-5555"). Leave "" to hide it. */
