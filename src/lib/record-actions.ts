@@ -297,6 +297,15 @@ export async function mergeContacts(keepId: string, mergeId: string): Promise<{ 
     for (const t of [schema.activities, schema.deals, schema.agreements, schema.scheduledEmails]) {
       await tx.update(t).set({ contactId: keepId }).where(eq(t.contactId, mergeId));
     }
+    // Extra-contact links on deals move across too (skipped until the deal_contacts table exists).
+    const [{ has }] = (await tx.execute(sql`select to_regclass('public.deal_contacts') is not null as has`)) as unknown as { has: boolean }[];
+    if (has) {
+      await tx.execute(sql`insert into deal_contacts (deal_id, contact_id, created_at)
+        select deal_id, ${keepId}, created_at from deal_contacts where contact_id = ${mergeId}
+        on conflict do nothing`);
+      await tx.execute(sql`delete from deal_contacts where contact_id = ${mergeId}`);
+      await tx.execute(sql`delete from deal_contacts dc using deals d where dc.deal_id = d.id and d.contact_id = ${keepId} and dc.contact_id = ${keepId}`);
+    }
 
     const patch: Record<string, unknown> = { updatedAt: now };
     for (const f of MERGE_FILL) if (keep[f] == null && other[f] != null) patch[f] = other[f];

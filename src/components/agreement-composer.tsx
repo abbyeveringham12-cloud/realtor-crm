@@ -12,7 +12,7 @@ import { AGREEMENT_FIELDS, type AgreementFieldValues, fillAgreement, joinNames, 
 type Template = { id: string; name: string; body: string };
 type Signer = { name: string; email: string };
 /** A person on the agreement: needs to sign (in order, when signing order is on) or just receives a copy. */
-type Recipient = Signer & { role: "sign" | "copy"; order: number };
+type Recipient = Signer & { role: "sign" | "copy"; order: number; /** Name on the agreement when it's not the person signing (e.g. a company). */ partyName?: string; company?: boolean };
 export type AgreementOptions = { signingOrder: boolean; reminderDays: number | null; expireDays: number | null };
 
 const REMINDER_CHOICES = [null, 1, 2, 3, 5, 7] as const;
@@ -43,10 +43,13 @@ export function AgreementComposer(props: {
     props.initialRecipients?.length ? props.initialRecipients : props.initialSigners.map((s, i) => ({ ...s, role: "sign" as const, order: i + 1 })),
   );
   const [options, setOptions] = useState<AgreementOptions>(props.initialOptions ?? { signingOrder: false, reminderDays: 3, expireDays: 30 });
-  const signers: Signer[] = recipients.filter((r) => r.role === "sign");
+  const signerRows = recipients.filter((r) => r.role === "sign");
+  /** Who's named at the top of the agreement: the company when set, else the person. */
+  const partyOf = (r: Recipient) => (r.company && r.partyName?.trim() ? r.partyName.trim() : r.name);
+  const signers: Signer[] = signerRows.map((r) => ({ name: partyOf(r), email: r.email }));
   const setRecipient = (i: number, patch: Partial<Recipient>) => setRecipients(recipients.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const payload = () => ({
-    signers: recipients.filter((r) => r.role === "sign").map((r) => ({ name: r.name.trim(), email: r.email.trim(), order: r.order })),
+    signers: signerRows.map((r) => ({ name: r.name.trim(), email: r.email.trim(), order: r.order, partyName: r.company ? (r.partyName ?? "").trim() : "" })),
     ccRecipients: recipients.filter((r) => r.role === "copy" && r.email.trim()).map((r) => ({ name: r.name.trim(), email: r.email.trim() })),
     ...options,
   });
@@ -211,8 +214,24 @@ export function AgreementComposer(props: {
                     <button type="button" onClick={() => setRecipients(recipients.filter((_, j) => j !== i))} className="ml-auto text-rose-600 hover:underline">Remove</button>
                   )}
                 </div>
-                <input value={r.name} onChange={(e) => setRecipient(i, { name: e.target.value })} placeholder="Full name" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+                {r.role === "sign" && r.company && <p className="text-[11px] font-medium text-slate-500">Name on the agreement</p>}
+                {r.role === "sign" && r.company && (
+                  <input
+                    value={r.partyName ?? ""}
+                    onChange={(e) => setRecipient(i, { partyName: e.target.value })}
+                    placeholder="Name on the agreement, e.g. 1234567 Alberta Ltd."
+                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  />
+                )}
+                {r.role === "sign" && r.company && <p className="text-[11px] font-medium text-slate-500">Person signing (signing authority)</p>}
+                <input value={r.name} onChange={(e) => setRecipient(i, { name: e.target.value })} placeholder={r.role === "sign" && r.company ? "Person signing (signing authority)" : "Full name"} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
                 <input value={r.email} onChange={(e) => setRecipient(i, { email: e.target.value })} placeholder="Email" type="email" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+                {r.role === "sign" && (
+                  <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                    <input type="checkbox" checked={!!r.company} onChange={(e) => setRecipient(i, { company: e.target.checked })} />
+                    Signing for a company (name on the agreement is different)
+                  </label>
+                )}
               </div>
             ))}
             <div className="flex flex-wrap gap-4">
@@ -310,10 +329,17 @@ export function AgreementComposer(props: {
               }}
             />
             <div className="mt-6 grid gap-4 border-t border-slate-200 pt-4 text-sm text-slate-500 sm:grid-cols-2">
-              {signers.map((s, i) => (
+              {signerRows.map((r, i) => (
                 <div key={i}>
                   <p className="text-xs font-bold uppercase tracking-wide text-brand-600">{terms.signerRole} signs here</p>
-                  <p>{s.name || "—"}</p>
+                  {r.company && r.partyName?.trim() ? (
+                    <>
+                      <p className="font-semibold text-slate-700">{r.partyName}</p>
+                      <p>Per: {r.name || "—"}, Authorized Signatory</p>
+                    </>
+                  ) : (
+                    <p>{r.name || "—"}</p>
+                  )}
                 </div>
               ))}
               <div>

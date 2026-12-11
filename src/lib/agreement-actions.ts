@@ -91,6 +91,8 @@ const sendSchema = z.object({
         name: z.string().trim().min(1, "Every signer needs a name").max(200),
         email: z.email("Check the signer email addresses").max(320),
         order: z.number().int().min(1).max(20).optional().default(1),
+        /** Name on the agreement when it differs from the person signing (e.g. a company). */
+        partyName: z.string().trim().max(300).optional().default(""),
       }),
     )
     .min(1, "Add at least one person who needs to sign")
@@ -126,7 +128,9 @@ const ordered = <T extends { order?: number }>(signers: T[], signingOrder: boole
 const draftSchema = sendSchema.extend({
   title: z.string().trim().max(200),
   bodyHtml: z.string(),
-  signers: z.array(z.object({ name: z.string().trim().max(200), email: z.string().trim().max(320), order: z.number().int().min(1).max(20).optional().default(1) })).max(10),
+  signers: z
+    .array(z.object({ name: z.string().trim().max(200), email: z.string().trim().max(320), order: z.number().int().min(1).max(20).optional().default(1), partyName: z.string().trim().max(300).optional().default("") }))
+    .max(10),
   ccRecipients: z.array(z.object({ name: z.string().trim().max(200), email: z.string().trim().max(320) })).max(100).optional().default([]),
 });
 
@@ -168,7 +172,7 @@ export async function saveAgreementDraft(input: z.input<typeof draftSchema>): Pr
         id = row.id;
       }
       if (signers.length) {
-        await tx.insert(agreementSigners).values(signers.map((s, i) => ({ agreementId: id!, position: i, routingOrder: v.signingOrder ? s.order : 1, name: s.name, email: s.email, tokenHash: newSigningToken().hash })));
+        await tx.insert(agreementSigners).values(signers.map((s, i) => ({ agreementId: id!, position: i, routingOrder: v.signingOrder ? s.order : 1, name: s.name, email: s.email, partyName: s.partyName || null, tokenHash: newSigningToken().hash })));
       }
       return id;
     });
@@ -250,7 +254,7 @@ export async function sendAgreement(input: z.input<typeof sendSchema>): Promise<
       }
       await tx
         .insert(agreementSigners)
-        .values(v.signers.map((s, i) => ({ agreementId: a.id, position: i, routingOrder: v.signingOrder ? s.order : 1, name: s.name, email: s.email.trim(), tokenHash: tokens[i].hash })))
+        .values(v.signers.map((s, i) => ({ agreementId: a.id, position: i, routingOrder: v.signingOrder ? s.order : 1, name: s.name, email: s.email.trim(), partyName: s.partyName || null, tokenHash: tokens[i].hash })))
         .returning();
       const actor = { actorName: user.name, actorEmail: managerEmail, ip, userAgent: ua };
       await tx.insert(schema.agreementEvents).values([
@@ -334,7 +338,7 @@ export async function closeAgreement(id: string, kind: "cancelled" | "voided", r
         })
         .returning({ id: agreements.id });
       if (signers.length) {
-        await db.insert(agreementSigners).values(signers.map((s) => ({ agreementId: d.id, position: s.position, routingOrder: s.routingOrder, name: s.name, email: s.email, tokenHash: newSigningToken().hash })));
+        await db.insert(agreementSigners).values(signers.map((s) => ({ agreementId: d.id, position: s.position, routingOrder: s.routingOrder, name: s.name, partyName: s.partyName, email: s.email, tokenHash: newSigningToken().hash })));
       }
       draftId = d.id;
     }
@@ -407,18 +411,42 @@ const correctSchema = z.object({
   signerId: z.uuid(),
   name: z.string().trim().min(1, "Enter their name").max(200),
   email: z.email("Check the email address").max(320),
+  /** Name on the agreement when it's different from the person signing (e.g. a company); empty = same as name. */
+  partyName: z.string().trim().max(300).optional().default(""),
+  /** Also swap the old name for the new one in the agreement text (the parties line at the top). */
+  updateText: z.boolean().optional().default(true),
 });
+
+/**
+ * Replace every whole occurrence of one name with another in the agreement HTML. The editor may have
+ * stored quotes/apostrophes either escaped or plain, so both spellings are tried.
+ */
+function swapName(html: string, from: string, to: string) {
+  if (!from.trim()) return { html, count: 0 };
+  const light = (x: string) => x.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+  let count = 0;
+  let out = html;
+  for (const old of [...new Set([esc(from), light(from)])]) {
+    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])${old.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "gu");
+    out = out.replace(pattern, (_m, pre: string) => {
+      count++;
+      return pre + light(to);
+    });
+  }
+  return { html: out, count };
+}
 
 /**
  * Correct a signer who hasn't signed yet (wrong name or email) without voiding. Their old link stops
  * working; if they were already emailed, the corrected address gets a fresh link.
  */
-export async function correctSigner(input: z.input<typeof correctSchema>): Promise<Result> {
+export async function correctSigner(input: z.input<typeof correctSchema>): Promise<Result<{ textChanged: number }>> {
   try {
     const user = await requireUser();
     const parsed = correctSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form" };
-    const { signerId, name, email } = parsed.data;
+    const { signerId, name, email, updateText } = parsed.data;
+    const partyName = parsed.data.partyName || null;
     const loaded = await (async () => {
       const [r] = await db.select({ agreementId: agreementSigners.agreementId }).from(agreementSigners).where(eq(agreementSigners.id, signerId));
       return r ? loadAgreement(r.agreementId) : null;
@@ -429,20 +457,53 @@ export async function correctSigner(input: z.input<typeof correctSchema>): Promi
     if (!(OPEN_STATUSES as readonly string[]).includes(a.status) || isExpired(a)) return { ok: false, error: "This agreement is closed." };
     if (s.signedAt || s.declinedAt) return { ok: false, error: "This person has already responded, so they can't be changed." };
     if (signers.some((x) => x.id !== signerId && x.email.toLowerCase() === email.toLowerCase())) return { ok: false, error: "Another signer already uses that email." };
-    if (s.name === name && s.email.toLowerCase() === email.toLowerCase()) return { ok: true };
+    const sameEmail = s.email.toLowerCase() === email.toLowerCase();
+    if (s.name === name && sameEmail && (s.partyName ?? null) === partyName) return { ok: true, textChanged: 0 };
+
+    // The name shown at the top of the agreement: the company (or other party) if set, else the person.
+    const oldParty = s.partyName || s.name;
+    const newParty = partyName || name;
+    let bodyHtml = a.bodyHtml;
+    let textChanged = 0;
+    if (updateText && oldParty !== newParty) {
+      const othersSigned = signers.filter((x) => x.id !== signerId && x.signedAt);
+      if (othersSigned.length)
+        return {
+          ok: false,
+          error: `${othersSigned.map((x) => x.signedName || x.name).join(", ")} already signed the current wording, so the text can't change now. Untick "Also change the name at the top of the agreement", or Void and send a corrected copy.`,
+        };
+      const swapped = swapName(bodyHtml, oldParty, newParty);
+      bodyHtml = swapped.html;
+      textChanged = swapped.count;
+    }
 
     const now = new Date();
     const updated = signers.map((x) => (x.id === signerId ? { ...x, name, email } : x));
+    const fields = { ...(a.fields ?? {}) };
+    if (textChanged && fields.owner_names) fields.owner_names = fields.owner_names.split(oldParty).join(newParty);
     await db.transaction(async (tx) => {
-      await tx.update(agreementSigners).set({ name, email, tokenHash: newSigningToken().hash, viewedAt: null, updatedAt: now }).where(eq(agreementSigners.id, signerId));
-      await tx.update(agreements).set({ contentHash: contentHashOf(a.bodyHtml, updated), updatedAt: now }).where(eq(agreements.id, a.id));
+      // A new email address needs a new link; a name-only fix keeps their current link working.
+      await tx
+        .update(agreementSigners)
+        .set({ name, email, partyName, ...(sameEmail ? {} : { tokenHash: newSigningToken().hash, viewedAt: null }), updatedAt: now })
+        .where(eq(agreementSigners.id, signerId));
+      await tx.update(agreements).set({ bodyHtml, fields, contentHash: contentHashOf(bodyHtml, updated), updatedAt: now }).where(eq(agreements.id, a.id));
     });
     const h = await headers();
     const ctx = { ip: clientIp(h), userAgent: h.get("user-agent") };
-    await logEvent({ agreementId: a.id, signerId, event: "corrected", actorName: user.name, actorEmail: user.email, ...ctx, detail: `${s.name} <${s.email}> → ${name} <${email}>` });
-    if (a.status === "sent" && s.emailedAt && user.gmailRefreshToken) await sendLinkTo(user, a, { id: signerId, name, email }, { event: "sent", ...ctx });
+    const who = (n: string, p: string | null, e: string) => `${n}${p ? ` for ${p}` : ""} <${e}>`;
+    await logEvent({
+      agreementId: a.id,
+      signerId,
+      event: "corrected",
+      actorName: user.name,
+      actorEmail: user.email,
+      ...ctx,
+      detail: `${who(s.name, s.partyName, s.email)} → ${who(name, partyName, email)}${textChanged ? `; agreement text updated (${textChanged} place${textChanged === 1 ? "" : "s"})` : ""}`,
+    });
+    if (a.status === "sent" && s.emailedAt && !sameEmail && user.gmailRefreshToken) await sendLinkTo(user, { ...a, bodyHtml }, { id: signerId, name, email }, { event: "sent", ...ctx });
     revalidateAgreement(a);
-    return { ok: true };
+    return { ok: true, textChanged };
   } catch (e) {
     return fail(e);
   }

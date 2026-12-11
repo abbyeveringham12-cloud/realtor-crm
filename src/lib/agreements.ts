@@ -123,7 +123,14 @@ export async function signerByToken(token: string) {
 /** Signature blocks for the PDF: each signer, then the company. */
 function signaturesFor(a: Agreement, signers: AgreementSigner[]): SignatureForPdf[] {
   return [
-    ...signers.map((s) => ({ role: terms.signerRole, name: s.signedName || s.name, email: s.email, image: s.signatureData, signedAt: s.signedAt })),
+    ...signers.map((s) => ({
+      role: terms.signerRole,
+      ...(s.partyName ? { company: s.partyName, title: "Authorized Signatory" } : {}),
+      name: s.signedName || s.name,
+      email: s.email,
+      image: s.signatureData,
+      signedAt: s.signedAt,
+    })),
     {
       role: terms.companyRole,
       company: brand.legalName.toUpperCase(),
@@ -153,7 +160,7 @@ export async function buildAgreementPdf(id: string) {
           sentAt: a.sentAt,
           completedAt: a.completedAt,
           signers: signers.map((s) => ({
-            name: s.signedName || s.name,
+            name: `${s.signedName || s.name}${s.partyName ? ` for ${s.partyName}` : ""}`,
             email: s.email,
             ip: s.ip,
             userAgent: s.userAgent,

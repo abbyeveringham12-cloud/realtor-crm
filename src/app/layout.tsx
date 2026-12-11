@@ -1,13 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { AppShell } from "@/components/app-shell";
 import { auth, authDisabled, signOut } from "@/auth";
 import { brand } from "@brand";
 import { Nav } from "@/components/nav";
+import { appleWebApp, viewport as appViewport } from "@/lib/pwa";
 import { currentUser } from "@/lib/session";
 import "./globals.css";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: brand.appName };
+export const viewport: Viewport = appViewport;
+
+export const metadata: Metadata = { title: brand.appName, applicationName: brand.appName, appleWebApp };
 
 /** Signed in with Google, but their CRM account was removed (or never invited): show nothing from the CRM. */
 async function NoAccess() {
@@ -48,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <>
             <Nav />
             <main>{children}</main>
+            <AppShell />
           </>
         )}
       </body>

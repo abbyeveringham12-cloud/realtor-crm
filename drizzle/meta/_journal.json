@@ -8,6 +8,13 @@
       "when": 1796763138595,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797007697064,
+      "tag": "0001_signer_party_and_deal_contacts",
+      "breakpoints": true
     }
   ]
 }

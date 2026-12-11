@@ -132,24 +132,42 @@ export function AgreementActions({ agreementId, status, waitingNames }: { agreem
 }
 
 /** Fix a signer's name or email (before they sign) without voiding the agreement. */
-export function CorrectSignerButton({ signerId, name, email }: { signerId: string; name: string; email: string }) {
+export function CorrectSignerButton({ signerId, name, email, partyName }: { signerId: string; name: string; email: string; partyName?: string | null }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [n, setN] = useState(name);
   const [e, setE] = useState(email);
+  const [company, setCompany] = useState(!!partyName);
+  const [party, setParty] = useState(partyName ?? "");
+  const [updateText, setUpdateText] = useState(true);
+  const [note, setNote] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   if (!editing)
     return (
-      <button type="button" onClick={() => setEditing(true)} className="text-xs font-medium text-brand-700 hover:underline">
-        Correct
-      </button>
+      <span className="inline-flex items-center gap-2">
+        <button type="button" onClick={() => setEditing(true)} className="text-xs font-medium text-brand-700 hover:underline">
+          Correct
+        </button>
+        {note && <span className="text-xs text-slate-500">{note}</span>}
+      </span>
     );
   return (
     <div className="mt-1 space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2">
-      <input value={n} onChange={(x) => setN(x.target.value)} placeholder="Full name" className="w-full rounded border border-slate-300 px-2 py-1 text-sm" />
+      {company && (
+        <input value={party} onChange={(x) => setParty(x.target.value)} placeholder="Name on the agreement, e.g. 1234567 Alberta Ltd." className="w-full rounded border border-slate-300 px-2 py-1 text-sm" />
+      )}
+      <input value={n} onChange={(x) => setN(x.target.value)} placeholder={company ? "Person signing (signing authority)" : "Full name"} className="w-full rounded border border-slate-300 px-2 py-1 text-sm" />
       <input value={e} onChange={(x) => setE(x.target.value)} placeholder="Email" type="email" className="w-full rounded border border-slate-300 px-2 py-1 text-sm" />
-      <p className="text-[11px] text-slate-500">Their old link stops working. If they were already emailed, the corrected address gets a new link. The agreement text isn&apos;t changed.</p>
+      <label className="flex items-center gap-1.5 text-xs text-slate-600">
+        <input type="checkbox" checked={company} onChange={(x) => setCompany(x.target.checked)} />
+        Signing for a company (name on the agreement is different)
+      </label>
+      <label className="flex items-center gap-1.5 text-xs text-slate-600">
+        <input type="checkbox" checked={updateText} onChange={(x) => setUpdateText(x.target.checked)} />
+        Also change the name at the top of the agreement
+      </label>
+      <p className="text-[11px] text-slate-500">A new email address gets a new link (the old one stops working).</p>
       {error && <p className="text-xs text-rose-700">{error}</p>}
       <div className="flex gap-2">
         <button
@@ -157,8 +175,10 @@ export function CorrectSignerButton({ signerId, name, email }: { signerId: strin
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await correctSigner({ signerId, name: n, email: e });
+              const r = await correctSigner({ signerId, name: n, email: e, partyName: company ? party : "", updateText });
               if (!r.ok) return setError(r.error);
+              setError(null);
+              setNote(updateText ? (r.textChanged ? `Updated the name in the agreement (${r.textChanged} place${r.textChanged === 1 ? "" : "s"}).` : "Couldn't find the old name in the agreement text, so only the signature line changed.") : null);
               setEditing(false);
               router.refresh();
             })

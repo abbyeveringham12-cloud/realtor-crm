@@ -3,3 +3,10 @@
   # To save Netlify build credits, uncomment the next line so only the production branch builds
   # (deploy previews and branch deploys are skipped).
   # ignore = 'test "$CONTEXT" != "production"'
+
+# Home-screen app: phones must always fetch the newest service worker, so a deploy reaches them right away.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"

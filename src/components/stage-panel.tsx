@@ -67,7 +67,7 @@ export function StagePanel({ stage, stages, onClose, onSaved }: { stage: BoardSt
     <aside
       role="dialog"
       aria-label={isNew ? "Add stage" : "Edit stage"}
-      className="fixed bottom-0 right-0 top-14 z-30 md:top-12 flex w-full flex-col border-l border-slate-300 bg-white shadow-2xl sm:w-[440px]"
+      className="fixed bottom-0 right-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-30 md:top-12 flex pb-[env(safe-area-inset-bottom)] w-full flex-col border-l border-slate-300 bg-white shadow-2xl sm:w-[440px]"
     >
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-4">
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{isNew ? "Add stage" : "Edit stage"}</span>

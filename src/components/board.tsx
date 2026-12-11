@@ -15,7 +15,7 @@ import clsx from "clsx";
 import { HScroll } from "./h-scroll";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { DealSidePanel, type DealSidePanelData } from "./deal-side-panel";
 import { StagePanel } from "./stage-panel";
 import { moveDeal } from "@/lib/actions";
@@ -102,6 +102,8 @@ export function Board({
   );
   const openDeal = (dealId: string) => {
     if (justDragged.current) return;
+    // Phones skip the side panel (it fills the screen anyway) and go straight to the deal page.
+    if (isPhone()) return router.push(`/deals/${dealId}`);
     setOpenId(dealId);
     router.push(urlWith(dealId), { scroll: false });
   };
@@ -258,14 +260,16 @@ function Column({
 }
 
 function DraggableTile({ deal, selected, onOpen }: { deal: BoardTile; selected: boolean; onOpen: (id: string) => void }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: deal.id });
+  // Phones: no dragging (clunky on touch); change the stage from the deal page instead.
+  const phone = useIsPhone();
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: deal.id, disabled: phone });
   return (
     <div
       ref={setNodeRef}
       {...attributes}
-      {...listeners}
+      {...(phone ? {} : listeners)}
       onClick={(e) => {
-        // Clicking the deal name goes to the deal page; anywhere else on the tile opens the side panel.
+        // Clicking the deal name goes to the deal page; anywhere else on the tile opens the side panel (deal page on phones).
         if ((e.target as HTMLElement).closest("a")) return;
         onOpen(deal.id);
       }}
@@ -277,6 +281,23 @@ function DraggableTile({ deal, selected, onOpen }: { deal: BoardTile; selected: 
     >
       <Tile deal={deal} selected={selected} />
     </div>
+  );
+}
+
+const PHONE_QUERY = "(max-width: 767.98px)";
+
+/** True below the md breakpoint (phone layout). */
+export const isPhone = () => typeof window !== "undefined" && window.matchMedia(PHONE_QUERY).matches;
+
+function useIsPhone() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia(PHONE_QUERY);
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(PHONE_QUERY).matches,
+    () => false,
   );
 }
 

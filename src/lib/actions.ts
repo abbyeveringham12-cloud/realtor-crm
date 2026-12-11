@@ -443,7 +443,21 @@ async function composePayload(form: FormData): Promise<ComposePayload> {
     }
     confidential = { expiresAt: new Date(Date.now() + Math.min(days, 1830) * 86400_000).toISOString(), passcodePhone };
   }
+  const threadId = blankToNull(form.get("threadId"));
+  let contactId = blankToNull(form.get("contactId"));
+  // Sent from the Inbox with no contact picked: log it on the contact it's addressed to, if there is one.
+  if (!contactId && form.get("autoContact") === "on") {
+    const [match] = await db
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(inArray(sql`lower(${contacts.email})`, [...to, ...cc].map((e) => e.toLowerCase())))
+      .limit(1);
+    contactId = match?.id ?? null;
+  }
   return {
+    thread: threadId && /^[A-Za-z0-9]+$/.test(threadId) ? { threadId, inReplyTo: blankToNull(form.get("inReplyTo")) } : null,
+    quoteHtml: cleanEmailHtml(blankToNull(form.get("quoteHtml"))),
+    draftId: /^[A-Za-z0-9_-]+$/.test(String(form.get("draftId") ?? "")) ? String(form.get("draftId")) : null,
     to,
     cc,
     bcc,
@@ -452,7 +466,7 @@ async function composePayload(form: FormData): Promise<ComposePayload> {
     includeSignature: form.get("includeSignature") === "on",
     track: form.get("track") === "on",
     attachments,
-    contactId: blankToNull(form.get("contactId")),
+    contactId,
     dealId: blankToNull(form.get("dealId")),
     followUp: form.get("followUp") === "on" ? { type: blankToNull(form.get("followUpType")) ?? "todo", dueAt: blankToNull(form.get("followUpDueAt")) } : null,
     completeTaskId: blankToNull(form.get("completeTaskId")),

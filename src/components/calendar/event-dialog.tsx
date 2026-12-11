@@ -246,7 +246,7 @@ export function EventDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/30 p-3 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/30 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
         className="relative w-full max-w-lg rounded-2xl bg-[#f0f4f9] p-5 shadow-2xl"
         onSubmit={(e) => {

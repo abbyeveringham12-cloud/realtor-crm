@@ -1,5 +1,6 @@
 import { and, arrayContains, asc, inArray, desc, eq, gte, ilike, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { isMissingTable } from "@/lib/contact-options";
 import { fullName } from "@/lib/format";
 
 const { contacts, deals, stages, activities, users } = schema;
@@ -137,12 +138,39 @@ export async function getContact(id: string) {
 }
 
 export async function getContactDeals(contactId: string) {
-  return db
-    .select({ id: deals.id, name: deals.name, stageLabel: stages.label, stageKind: stages.kind, revenueMin: deals.revenueMin, revenueMax: deals.revenueMax })
-    .from(deals)
-    .innerJoin(stages, eq(deals.stageId, stages.id))
-    .where(eq(deals.contactId, contactId))
-    .orderBy(desc(deals.createdAt));
+  const q = (alsoExtra: boolean) =>
+    db
+      .select({ id: deals.id, name: deals.name, stageLabel: stages.label, stageKind: stages.kind, revenueMin: deals.revenueMin, revenueMax: deals.revenueMax })
+      .from(deals)
+      .innerJoin(stages, eq(deals.stageId, stages.id))
+      .where(
+        alsoExtra
+          ? or(eq(deals.contactId, contactId), sql`${deals.id} in (select deal_id from deal_contacts where contact_id = ${contactId})`)
+          : eq(deals.contactId, contactId),
+      )
+      .orderBy(desc(deals.createdAt));
+  try {
+    return await q(true);
+  } catch (e) {
+    if (isMissingTable(e)) return q(false);
+    throw e;
+  }
+}
+
+/** The extra contacts on a deal (not the main one), in the order they were added. */
+export async function getDealContacts(dealId: string, mainContactId: string | null) {
+  try {
+    const rows = await db
+      .select({ id: contacts.id, firstName: contacts.firstName, lastName: contacts.lastName, email: contacts.email, phone: contacts.phone })
+      .from(schema.dealContacts)
+      .innerJoin(contacts, eq(schema.dealContacts.contactId, contacts.id))
+      .where(eq(schema.dealContacts.dealId, dealId))
+      .orderBy(asc(schema.dealContacts.createdAt));
+    return rows.filter((r) => r.id !== mainContactId);
+  } catch (e) {
+    if (isMissingTable(e)) return [];
+    throw e;
+  }
 }
 
 /** Timeline for a record. For a deal we also include its contact's activities, like HubSpot does. */
@@ -293,6 +321,7 @@ export async function search(q: string) {
   return { contacts: c, deals: d, activities: a };
 }
 
+/** Open tasks. With an ownerId, only that person's (each login sees its own tasks); without, the whole team's (admin "All team" view). */
 export async function openTasks(ownerId?: string) {
   return db
     .select({
@@ -301,17 +330,21 @@ export async function openTasks(ownerId?: string) {
       contactLast: contacts.lastName,
       contactEmail: contacts.email,
       dealName: deals.name,
+      ownerName: users.name,
     })
     .from(activities)
     .leftJoin(contacts, eq(activities.contactId, contacts.id))
     .leftJoin(deals, eq(activities.dealId, deals.id))
+    .leftJoin(users, eq(activities.ownerId, users.id))
     .where(and(eq(activities.type, "task"), isNull(activities.completedAt), ownerId ? eq(activities.ownerId, ownerId) : undefined))
     // High priority first; then most overdue (earliest due) down to no due date.
     .orderBy(sql`coalesce(${activities.priority} = 'high', false) desc`, sql`${activities.dueAt} asc nulls last`)
     .limit(200);
 }
 
-export async function dashboardStats() {
+/** Dashboard numbers. Task counts are the signed-in person's own (ownerId). */
+export async function dashboardStats(ownerId?: string) {
+  const mine = ownerId ? sql` and owner_id = ${ownerId}` : sql``;
   const basis = sql<string | null>`sum(case when ${deals.revenueMin} is not null and ${deals.revenueMax} is not null then (${deals.revenueMin} + ${deals.revenueMax}) / 2 else coalesce(${deals.revenueMin}, ${deals.revenueMax}) end)`;
   const [byStage, byMonth, [totals], revenueByStage] = await Promise.all([
     db
@@ -333,8 +366,8 @@ export async function dashboardStats() {
       .select({
         contacts: sql<number>`(select count(*)::int from ${contacts})`,
         deals: sql<number>`(select count(*)::int from ${deals})`,
-        openTasks: sql<number>`(select count(*)::int from ${activities} where type = 'task' and completed_at is null)`,
-        overdueTasks: sql<number>`(select count(*)::int from ${activities} where type = 'task' and completed_at is null and due_at < now())`,
+        openTasks: sql<number>`(select count(*)::int from ${activities} where type = 'task' and completed_at is null${mine})`,
+        overdueTasks: sql<number>`(select count(*)::int from ${activities} where type = 'task' and completed_at is null and due_at < now()${mine})`,
       })
       .from(sql`(select 1) as x`),
     db

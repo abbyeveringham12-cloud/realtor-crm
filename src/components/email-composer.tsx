@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { sendEmail } from "@/lib/actions";
+import { suggestEmails } from "@/lib/deal-contact-actions";
 import { combine, duePresets, TASK_TYPES } from "@/lib/due";
 import { fillMergeFields } from "@/lib/merge-fields";
 import { useOutsideClose } from "./menu";
@@ -15,15 +16,50 @@ import { type EditorApi, RichHtml, RichText } from "./rich-text";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 
+/** Replying to or forwarding an email from the Inbox: who it goes to, and the Gmail thread it continues. */
+export type ReplyDraft = {
+  /** "draft": a saved Gmail draft opened from the Inbox; quoteHtml holds its body. */
+  mode: "reply" | "replyAll" | "forward" | "draft";
+  to: string[];
+  cc: string[];
+  bcc?: string[];
+  draftId?: string;
+  subject: string;
+  /** The earlier message, quoted under a reply (Gmail style) or as the body of a forward. */
+  quoteHtml: string;
+  threadId: string | null;
+  inReplyTo: string | null;
+};
+
 /** Write and send an email through the user's Gmail; it's logged on the record when sent. */
-export function EmailComposer({ ctx, onClose, template, taskId }: { ctx: RecordContext; onClose: () => void; template?: string; taskId?: string }) {
+export function EmailComposer({
+  ctx,
+  onClose,
+  template,
+  taskId,
+  reply,
+  autoContact,
+}: {
+  ctx: RecordContext;
+  onClose: () => void;
+  template?: string;
+  taskId?: string;
+  reply?: ReplyDraft;
+  /** Inbox: log the email on the contact whose address it goes to, when none is picked. */
+  autoContact?: boolean;
+}) {
   const path = usePathname();
   const presets = useMemo(() => duePresets(), []);
-  const [to, setTo] = useState<string[]>(ctx.contact?.email ? [ctx.contact.email] : []);
-  const [cc, setCc] = useState<string[]>([]);
-  const [bcc, setBcc] = useState<string[]>([]);
-  const [showCc, setShowCc] = useState(false);
-  const [showBcc, setShowBcc] = useState(false);
+  const [to, setTo] = useState<string[]>(reply ? reply.to : ctx.contact?.email ? [ctx.contact.email] : []);
+  const [cc, setCc] = useState<string[]>(reply?.cc ?? []);
+  const [bcc, setBcc] = useState<string[]>(reply?.bcc ?? []);
+  const [showCc, setShowCc] = useState(!!reply?.cc.length);
+  const forward = reply?.mode === "forward";
+  const isDraft = reply?.mode === "draft";
+  // Reply or forward quotes the earlier email; a draft just carries its own body.
+  const quoted = !!reply && !forward && !isDraft;
+  const [showQuote, setShowQuote] = useState(false);
+  const [showBcc, setShowBcc] = useState(!!reply?.bcc?.length);
   const [files, setFiles] = useState<File[]>([]);
   const [signature, setSignature] = useState(true);
   const [followUp, setFollowUp] = useState(false);
@@ -32,8 +68,8 @@ export function EmailComposer({ ctx, onClose, template, taskId }: { ctx: RecordC
   const [followWhen, setFollowWhen] = useState("b3");
   const [contactId, setContactId] = useState(ctx.contact?.id ?? "");
   const [dealId, setDealId] = useState(ctx.dealId ?? "");
-  const [subject, setSubject] = useState("");
-  const [bodySeed, setBodySeed] = useState({ html: "", v: 0 });
+  const [subject, setSubject] = useState(reply?.subject ?? "");
+  const [bodySeed, setBodySeed] = useState({ html: isDraft ? reply!.quoteHtml : forward ? `<p><br></p>${reply!.quoteHtml}` : "", v: 0 });
   const applyTemplate = (t: PickedTemplate) => {
     if (t.subject) setSubject(fillMergeFields(t.subject, ctx.merge));
     setBodySeed((b) => ({ html: fillMergeFields(t.body, ctx.merge, { html: true }), v: b.v + 1 }));
@@ -93,7 +129,7 @@ export function EmailComposer({ ctx, onClose, template, taskId }: { ctx: RecordC
 
   return (
     <FloatingPanel
-      title="Email"
+      title={reply ? (isDraft ? "Draft" : forward ? "Forward" : "Reply") : "Email"}
       onClose={onClose}
       footer={
         <div className="space-y-2">
@@ -153,13 +189,18 @@ export function EmailComposer({ ctx, onClose, template, taskId }: { ctx: RecordC
         <input type="hidden" name="confidentialDays" value={confidential?.days ?? ""} />
         <input type="hidden" name="confidentialPasscode" value={confidential?.passcode ? "on" : ""} />
         <input type="hidden" name="confidentialPhone" value={confidential?.phone ?? ""} />
+        {reply?.threadId && <input type="hidden" name="threadId" value={reply.threadId} />}
+        {reply?.inReplyTo && !forward && <input type="hidden" name="inReplyTo" value={reply.inReplyTo} />}
+        {quoted && <input type="hidden" name="quoteHtml" value={reply!.quoteHtml} />}
+        {reply?.draftId && <input type="hidden" name="draftId" value={reply.draftId} />}
+        {autoContact && <input type="hidden" name="autoContact" value="on" />}
 
         <div className="flex items-center gap-2 border-b border-slate-200 py-2">
           <TemplatePicker
             templates={ctx.emailTemplates}
             onPick={applyTemplate}
           />
-          {!ctx.contact?.email && <span className="text-xs text-slate-500">This record has no email address; add one in To.</span>}
+          {!ctx.contact?.email && !reply && <span className="text-xs text-slate-500">This record has no email address; add one in To.</span>}
         </div>
         <Row label="To">
           <Chips values={to} onChange={setTo} placeholder={to.length ? "" : "Add recipients"} />
@@ -174,7 +215,7 @@ export function EmailComposer({ ctx, onClose, template, taskId }: { ctx: RecordC
         {showCc && <Row label="Cc"><Chips values={cc} onChange={setCc} autoFocus /></Row>}
         {showBcc && <Row label="Bcc"><Chips values={bcc} onChange={setBcc} autoFocus={!showCc} /></Row>}
         <Row label="Subject">
-          <input name="subject" autoFocus value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
+          <input name="subject" autoFocus={!reply} value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
         </Row>
 
         <div className="py-3">
@@ -182,12 +223,21 @@ export function EmailComposer({ ctx, onClose, template, taskId }: { ctx: RecordC
             key={bodySeed.v}
             initialHtml={bodySeed.html}
             name="bodyHtml"
+            autoFocus={!!reply}
             editorRef={editor}
             toolbar="none"
             minHeight={140}
             placeholder="Write your email…"
             footer={
               <>
+                {quoted && (
+                  <div className="mt-2">
+                    <button type="button" onClick={() => setShowQuote((q) => !q)} className="rounded bg-slate-100 px-2 text-xs font-bold leading-4 text-slate-600 hover:bg-slate-200" title={showQuote ? "Hide the quoted email" : "Show the quoted email"} aria-label="Show trimmed content">
+                      •••
+                    </button>
+                    {showQuote && <RichHtml html={reply!.quoteHtml} className="email-html mt-2 border-l-2 border-slate-200 pl-3 text-sm text-slate-600" />}
+                  </div>
+                )}
                 {signature && ctx.gmail.signature && (
                   <div className="group relative mt-2 border-t border-dashed border-slate-200 pt-2 text-sm text-slate-700">
                     <RichHtml html={ctx.gmail.signature} className="email-html" />
@@ -243,35 +293,119 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /** Email address chips: type and press Enter, comma or space. */
+const FULL_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * To / Cc / Bcc box. Type any address and press Enter, comma or space to add it, or start typing a
+ * contact's name or email and click a suggestion to add their address.
+ */
 export function Chips({ values, onChange, placeholder, autoFocus }: { values: string[]; onChange: (v: string[]) => void; placeholder?: string; autoFocus?: boolean }) {
   const [draft, setDraft] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [sugs, setSugs] = useState<{ id: string; name: string; email: string }[]>([]);
+  const [active, setActive] = useState(-1);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const term = draft.trim();
+    if (term.length < 1) {
+      setSugs([]);
+      return;
+    }
+    const n = ++seq.current;
+    const t = setTimeout(() => {
+      suggestEmails(term)
+        .then((r) => {
+          if (n !== seq.current) return;
+          setSugs(r);
+          // Enter picks the top match, unless a full address was typed and that's not a contact's.
+          setActive(r.length && !(FULL_EMAIL.test(term) && !r.some((x) => x.email.toLowerCase() === term.toLowerCase())) ? 0 : -1);
+        })
+        .catch(() => setSugs([]));
+    }, 120);
+    return () => clearTimeout(t);
+  }, [draft]);
+
+  const have = new Set(values.map((v) => v.toLowerCase()));
+  const shown = sugs.filter((x) => !have.has(x.email.toLowerCase()));
+  const open = focused && draft.trim() !== "" && shown.length > 0;
+
   const commit = () => {
     const parts = draft.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
     if (parts.length) onChange([...values, ...parts.filter((p) => !values.includes(p))]);
     setDraft("");
   };
+  const pick = (email: string) => {
+    if (!have.has(email.toLowerCase())) onChange([...values, email]);
+    setDraft("");
+    setSugs([]);
+    inputRef.current?.focus();
+  };
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="relative flex flex-wrap items-center gap-1.5">
       {values.map((v) => (
-        <span key={v} className={clsx("flex items-center gap-1.5 rounded border px-2 py-0.5 text-sm", /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? "border-slate-300 bg-slate-100" : "border-red-300 bg-red-50 text-red-700")}>
+        <span key={v} className={clsx("flex items-center gap-1.5 rounded border px-2 py-0.5 text-sm", FULL_EMAIL.test(v) ? "border-slate-300 bg-slate-100" : "border-red-300 bg-red-50 text-red-700")}>
           {v}
           <button type="button" onClick={() => onChange(values.filter((x) => x !== v))} className="text-slate-500 hover:text-slate-900" aria-label={`Remove ${v}`}>✕</button>
         </span>
       ))}
       <input
+        ref={inputRef}
         value={draft}
         autoFocus={autoFocus}
+        autoComplete="off"
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          commit();
+        }}
         onKeyDown={(e) => {
-          if (["Enter", ",", ";", " ", "Tab"].includes(e.key) && draft.trim()) {
+          if (open && e.key === "ArrowDown") {
+            e.preventDefault();
+            setActive((a) => Math.min(a + 1, shown.length - 1));
+          } else if (open && e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((a) => Math.max(a - 1, -1));
+          } else if (open && active >= 0 && shown[active] && (e.key === "Enter" || e.key === "Tab")) {
+            e.preventDefault();
+            pick(shown[active]!.email);
+          } else if (e.key === "Escape" && open) {
+            e.preventDefault();
+            setSugs([]);
+          } else if (["Enter", ",", ";", "Tab"].includes(e.key) && draft.trim()) {
             if (e.key !== "Tab") e.preventDefault();
+            commit();
+          } else if (e.key === " " && draft.trim() && (FULL_EMAIL.test(draft.trim()) || !shown.length)) {
+            // Space adds a typed address, but lets you keep typing a full name ("Jane Smith") to search.
+            e.preventDefault();
             commit();
           } else if (e.key === "Backspace" && !draft && values.length) onChange(values.slice(0, -1));
         }}
         placeholder={placeholder}
-        className="min-w-32 flex-1 py-0.5 text-sm outline-none"
+        className="min-w-32 flex-1 py-0.5 text-base outline-none md:text-sm"
+        aria-autocomplete="list"
+        aria-expanded={open}
       />
+      {open && (
+        <ul className="absolute left-0 top-full z-50 mt-1 max-h-64 w-full max-w-md overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+          {shown.map((x, i) => (
+            <li key={x.id}>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pick(x.email)}
+                className={clsx("flex w-full flex-col px-3 py-2 text-left", i === active ? "bg-brand-50" : "hover:bg-slate-50")}
+              >
+                <span className="truncate text-sm font-medium text-slate-800">{x.name}</span>
+                <span className="truncate text-xs text-slate-500">{x.email}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

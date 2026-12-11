@@ -22,9 +22,9 @@ export function FloatingPanel({
       role="dialog"
       aria-label={title}
       className={clsx(
-        "fixed bottom-0 right-0 z-40 flex flex-col overflow-hidden rounded-t-xl border border-slate-300 bg-white shadow-2xl sm:right-6",
+        "fixed bottom-0 right-0 z-40 flex pb-[env(safe-area-inset-bottom)] flex-col overflow-hidden rounded-t-xl border border-slate-300 bg-white shadow-2xl sm:right-6",
         wide ? "w-full sm:w-[min(900px,calc(100vw-3rem))]" : "w-full sm:w-[560px]",
-        collapsed ? "h-12" : wide ? "h-[min(88vh,900px)]" : "max-h-[85vh]",
+        collapsed ? "h-[calc(3rem+env(safe-area-inset-bottom))]" : wide ? "h-[min(88vh,900px)]" : "max-h-[85vh]",
       )}
     >
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-slate-200 bg-slate-50 px-3">

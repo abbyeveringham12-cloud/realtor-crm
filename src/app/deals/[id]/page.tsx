@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { asc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { AutoField } from "@/components/auto-field";
+import { DealContacts } from "@/components/deal-contacts";
 import { AgreementsCard } from "@/components/agreements-card";
 import { SequencesCard } from "@/components/sequences-card";
-import { Timeline } from "@/components/timeline";
+import { PhoneQuickActions, Timeline } from "@/components/timeline";
 import { QuoCallSync } from "@/components/quo-call-sync";
 import { deleteDeal } from "@/lib/actions";
 import { type DealField, saveDealField } from "@/lib/record-actions";
@@ -17,7 +18,7 @@ const num = (v: string | null) => (v == null ? null : v.replace(/\.0+$/, ""));
 import { DEAL_TYPES } from "@/lib/goals";
 import { lifetimeValue } from "@/lib/ltv";
 import { FURNISHING, GUEST_COUNTS, PROPERTY_TYPES, ROOM_COUNTS, guestLabel, revenueRange, roomLabel } from "@/lib/property";
-import { getDeal, getStageHistory, getStages, getTimeline, getUsers, scheduledEmailsFor } from "@/lib/queries";
+import { getDeal, getDealContacts, getStageHistory, getStages, getTimeline, getUsers, scheduledEmailsFor } from "@/lib/queries";
 import { ScheduledEmails } from "@/components/scheduled-emails";
 import { recordContext } from "@/lib/record-context";
 import { toTimelineItems } from "@/lib/timeline";
@@ -30,7 +31,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   const row = await getDeal(id);
   if (!row) notFound();
   const { deal, contact } = row;
-  const [stages, users, history, timeline, contactOptions] = await Promise.all([
+  const [stages, users, history, timeline, contactOptions, extraContacts] = await Promise.all([
     getStages(),
     getUsers(),
     getStageHistory(id),
@@ -39,26 +40,49 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
       .select({ id: schema.contacts.id, firstName: schema.contacts.firstName, lastName: schema.contacts.lastName, email: schema.contacts.email })
       .from(schema.contacts)
       .orderBy(asc(schema.contacts.firstName)),
+    getDealContacts(id, deal.contactId),
   ]);
   const ctx = await recordContext({ contact, deals: [{ id: deal.id, name: deal.name }], dealId: id });
   const field = (f: DealField) => saveDealField.bind(null, id, f);
+  const revenue = revenueRange(deal.revenueMin, deal.revenueMax);
+  const ltv = lifetimeValue(deal.revenueMin, deal.revenueMax);
+  const stageLabel = stages.find((s) => s.id === deal.stageId)?.label ?? "—";
 
   return (
     <div className="grid gap-4 p-4 lg:grid-cols-[300px_minmax(0,1fr)_280px]">
       {/* Left: deal summary and properties */}
       <aside className="space-y-4">
         <Link href="/deals" className="text-sm text-brand-700 hover:underline">← Deals</Link>
+        {/* Phones: summary and action buttons first, like the board's quick view. */}
+        <div className="card space-y-5 p-4 md:hidden">
+          <header className="flex items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+              <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M3 7h14v10H3z M7 7V4h6v3" /></svg>
+            </span>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-lg font-semibold leading-snug text-brand-700">{deal.name}</h1>
+              <dl className="mt-1 space-y-0.5 text-sm text-slate-600">
+                <div><dt className="inline text-slate-500">Projected revenue: </dt><dd className="inline">{revenue ?? "—"}</dd></div>
+                <div><dt className="inline text-slate-500">Lifetime value: </dt><dd className="inline">{ltv !== null ? money(ltv) : "—"}</dd></div>
+                <div><dt className="inline text-slate-500">Close date: </dt><dd className="inline">{deal.closeDate ? new Date(deal.closeDate).toLocaleDateString("en-US", { timeZone: "UTC" }) : "—"}</dd></div>
+                <div><dt className="inline text-slate-500">Stage: </dt><dd className="inline">{stageLabel}</dd></div>
+              </dl>
+            </div>
+          </header>
+          <PhoneQuickActions />
+        </div>
         <div className="card p-4">
+          <h2 className="mb-2 text-sm font-semibold md:hidden">About this deal</h2>
           <AutoField label="Deal name" value={deal.name} save={field("name")} big hideLabel />
-          {revenueRange(deal.revenueMin, deal.revenueMax) && (
-            <p className="mt-1 text-lg">
-              {revenueRange(deal.revenueMin, deal.revenueMax)}
+          {revenue && (
+            <p className="mt-1 hidden text-lg md:block">
+              {revenue}
               <span className="ml-1 text-xs text-slate-500">projected revenue</span>
             </p>
           )}
-          {lifetimeValue(deal.revenueMin, deal.revenueMax) !== null && (
-            <p className="text-sm">
-              {money(lifetimeValue(deal.revenueMin, deal.revenueMax))}
+          {ltv !== null && (
+            <p className="hidden text-sm md:block">
+              {money(ltv)}
               <span className="ml-1 text-xs text-slate-500">lifetime value (5% × 5 years)</span>
             </p>
           )}
@@ -73,13 +97,12 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
               options={DEAL_TYPES.map((t) => ({ value: t.value, label: t.label }))}
               emptyLabel="Not set"
             />
-            <AutoField
-              label="Contact"
-              type="select"
-              value={deal.contactId}
+            <DealContacts
+              dealId={id}
+              mainContactId={deal.contactId}
               save={field("contactId")}
               options={contactOptions.map((c) => ({ value: c.id, label: fullName(c) }))}
-              emptyLabel="No contact"
+              extras={extraContacts.map((c) => ({ id: c.id, name: fullName(c), detail: c.email ?? c.phone }))}
             />
             <AutoField label="Owner" type="select" value={deal.ownerId} save={field("ownerId")} options={users.map((u) => ({ value: u.id, label: u.name }))} emptyLabel="Unassigned" />
             <div className="min-w-0">
@@ -145,7 +168,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
       <section className="min-w-0">
         <QuoCallSync contactId={deal.contactId} />
         <ScheduledEmails rows={await scheduledEmailsFor({ dealId: id })} />
-        <Timeline items={toTimelineItems(timeline)} ctx={ctx} />
+        <Timeline items={toTimelineItems(timeline)} ctx={ctx} phoneActionsAbove />
       </section>
 
       {/* Right: associations */}
@@ -153,10 +176,11 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
         <SequencesCard contactId={deal.contactId} dealId={id} />
         <AgreementsCard dealId={id} />
         <div className="card p-4">
-          <h2 className="mb-2 text-sm font-semibold">Contact</h2>
+          <h2 className="mb-2 text-sm font-semibold">{extraContacts.length ? `Contacts (${extraContacts.length + (contact ? 1 : 0)})` : "Contact"}</h2>
           {contact ? (
             <div className="text-sm">
               <Link href={`/contacts/${contact.id}`} className="font-medium text-brand-700 hover:underline">{fullName(contact)}</Link>
+              {extraContacts.length > 0 && <span className="ml-1.5 rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-brand-700">Main</span>}
               {contact.email && <p className="text-slate-600"><a href={`mailto:${contact.email}`}>{contact.email}</a></p>}
               {contact.phone && <p className="text-slate-600"><a href={`tel:${contact.phone}`}>{contact.phone}</a></p>}
               {features.propertyFields && contact.propertyType && <p className="mt-2 text-xs text-slate-500">Property: {contact.propertyType}{contact.bedrooms ? `, ${contact.bedrooms} bd` : ""}</p>}
@@ -164,6 +188,13 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           ) : (
             <p className="text-sm text-slate-400">No contact linked. Pick one under Contact on the left.</p>
           )}
+          {extraContacts.map((c) => (
+            <div key={c.id} className="mt-3 border-t border-slate-100 pt-3 text-sm">
+              <Link href={`/contacts/${c.id}`} className="font-medium text-brand-700 hover:underline">{fullName(c)}</Link>
+              {c.email && <p className="text-slate-600"><a href={`mailto:${c.email}`}>{c.email}</a></p>}
+              {c.phone && <p className="text-slate-600"><a href={`tel:${c.phone}`}>{c.phone}</a></p>}
+            </div>
+          ))}
         </div>
       </aside>
     </div>

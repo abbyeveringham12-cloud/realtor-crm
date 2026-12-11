@@ -74,7 +74,7 @@ export default async function AgreementPage({ params, searchParams }: { params: 
           <ul className="space-y-3 text-sm">
             {signers.map((s) => (
               <li key={s.id} className="border-l-2 border-brand-200 pl-3">
-                <p className="font-medium">{a.signingOrder && <span className="mr-1 rounded-full bg-brand-50 px-1.5 text-xs text-brand-700">{s.routingOrder}</span>}{s.signedName || s.name}</p>
+                <p className="font-medium">{a.signingOrder && <span className="mr-1 rounded-full bg-brand-50 px-1.5 text-xs text-brand-700">{s.routingOrder}</span>}{s.partyName ? <>{s.partyName} <span className="font-normal text-slate-500">· per {s.signedName || s.name}</span></> : s.signedName || s.name}</p>
                 <p className="text-xs text-slate-500">{s.email}</p>
                 <p className="text-xs">
                   {s.signedAt ? (
@@ -98,7 +98,7 @@ export default async function AgreementPage({ params, searchParams }: { params: 
                 {open && !s.signedAt && !s.declinedAt && (
                   <span className="flex flex-wrap items-center gap-3">
                     {a.status === "sent" && s.emailedAt && <ResendButton signerId={s.id} />}
-                    <CorrectSignerButton signerId={s.id} name={s.name} email={s.email} />
+                    <CorrectSignerButton signerId={s.id} name={s.name} email={s.email} partyName={s.partyName} />
                   </span>
                 )}
               </li>

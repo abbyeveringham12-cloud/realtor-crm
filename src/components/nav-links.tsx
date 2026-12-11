@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { useState } from "react";
+import { GlobalSearch } from "./global-search";
 import { useOutsideClose } from "./menu";
 
 type NavItem = { href: string; label: string; external?: boolean; children?: { href: string; label: string }[] };
@@ -13,6 +14,7 @@ const ext = (l: NavItem) => (l.external ? { target: "_blank", rel: "noopener nor
 
 const links: NavItem[] = [
   { href: "/", label: "Dashboard" },
+  { href: "/inbox", label: "Inbox" },
   { href: "/contacts", label: "Contacts" },
   {
     href: "/deals",
@@ -115,14 +117,10 @@ export function MobileMenu({ signOut, email }: { signOut?: React.ReactNode; emai
         {open ? "Close" : "Menu"}
       </button>
       {open && (
-        <div className="fixed inset-x-0 bottom-0 top-14 z-40 overflow-y-auto bg-nav text-white">
-          <form action="/search" className="border-b border-white/15 bg-brand-600 px-4 py-3">
-            <input
-              name="q"
-              placeholder="Search contacts and deals"
-              className="w-full rounded-full border border-white/30 bg-nav px-4 py-2 text-base text-white placeholder:text-brand-sky/70 outline-none focus:border-brand-sky"
-            />
-          </form>
+        <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-40 overflow-y-auto bg-nav pb-[env(safe-area-inset-bottom)] text-white">
+          <div className="border-b border-white/15 bg-brand-600 px-4 py-3">
+            <GlobalSearch variant="phone" />
+          </div>
           <nav className="py-2">
             {links.map((l) =>
               l.children ? (

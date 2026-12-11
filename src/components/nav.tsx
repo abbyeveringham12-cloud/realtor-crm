@@ -3,6 +3,7 @@ import { BrandMark } from "./brand-mark";
 import Link from "next/link";
 import { auth, authDisabled, signOut } from "@/auth";
 import { currentUser } from "@/lib/session";
+import { GlobalSearch } from "./global-search";
 import { MobileMenu, NavLinks } from "./nav-links";
 
 export async function Nav() {
@@ -35,18 +36,12 @@ export async function Nav() {
     </Link>
   );
   return (
-    <header className="sticky top-0 z-30 bg-nav text-slate-200">
+    <header className="sticky top-0 z-30 bg-nav pt-[env(safe-area-inset-top)] text-slate-200">
       {/* Desktop */}
       <div className="hidden h-12 items-center gap-6 px-4 md:flex">
         {logo}
         <NavLinks />
-        <form action="/search" className="ml-auto w-full max-w-xs">
-          <input
-            name="q"
-            placeholder="Search contacts and deals"
-            className="w-full rounded-md border border-white/20 bg-white/10 px-3 py-1 text-sm text-white placeholder:text-brand-sky/70 outline-none focus:border-brand-sky"
-          />
-        </form>
+        <GlobalSearch variant="desktop" />
         {avatar}
         {session?.user && (
           <form action={signOutAction}>

@@ -12,6 +12,8 @@ export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/gmail.settings.basic",
   // Read-only access to mail, so emails sent or received in Gmail itself are logged on the contact.
   "https://www.googleapis.com/auth/gmail.readonly",
+  // Inbox page: archive, delete, star and mark as read/unread.
+  "https://www.googleapis.com/auth/gmail.modify",
   // Profile photo for the booking page.
   "profile",
   // Booking page: read busy times and add booked meetings (with Google Meet) to the calendar.

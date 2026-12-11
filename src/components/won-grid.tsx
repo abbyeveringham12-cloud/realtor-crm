@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import { type BoardTile, Tile } from "./board";
+import { type BoardTile, Tile, isPhone } from "./board";
 import { DealSidePanel, type DealSidePanelData } from "./deal-side-panel";
 import { DEAL_TYPE_COLORS } from "@/lib/goals";
 
@@ -13,7 +13,7 @@ const ACCENTS = {
 
 /**
  * Won deals as a grid of tiles, coloured by deal type (blue outbound, pink inbound). Clicking a tile
- * opens the side panel (?deal=); clicking the name goes to the deal page.
+ * opens the side panel (?deal=), or the deal page on phones; clicking the name goes to the deal page.
  */
 export function WonGrid({ deals, panel }: { deals: BoardTile[]; panel?: DealSidePanelData | null }) {
   const router = useRouter();
@@ -28,6 +28,7 @@ export function WonGrid({ deals, panel }: { deals: BoardTile[]; panel?: DealSide
   }
   const go = useCallback(
     (dealId: string | null) => {
+      if (dealId && isPhone()) return router.push(`/deals/${dealId}`);
       setOpenId(dealId);
       const p = new URLSearchParams(searchParams.toString());
       if (dealId) p.set("deal", dealId);

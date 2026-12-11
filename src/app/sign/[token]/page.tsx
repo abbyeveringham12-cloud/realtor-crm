@@ -43,7 +43,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
   if (isExpired(a)) return <Shell><Notice title="This signing link has expired" text={`The time to sign this agreement has passed. Reply to the email${orCallUs} and we'll send you a new one.`} /></Shell>;
 
   const others = await db
-    .select({ id: schema.agreementSigners.id, name: schema.agreementSigners.name, signedAt: schema.agreementSigners.signedAt, declinedAt: schema.agreementSigners.declinedAt })
+    .select({ id: schema.agreementSigners.id, name: schema.agreementSigners.name, partyName: schema.agreementSigners.partyName, signedAt: schema.agreementSigners.signedAt, declinedAt: schema.agreementSigners.declinedAt })
     .from(schema.agreementSigners)
     .where(eq(schema.agreementSigners.agreementId, a.id))
     .orderBy(asc(schema.agreementSigners.position));
@@ -62,7 +62,8 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
             {others.map((o) => (
               <div key={o.id}>
                 <p className="text-xs font-bold uppercase tracking-wide text-brand-600">{terms.signerRole}</p>
-                <p className="font-medium">{o.name}</p>
+                {o.partyName && <p className="font-semibold">{o.partyName}</p>}
+                <p className="font-medium">{o.partyName ? `Per: ${o.name}, Authorized Signatory` : o.name}</p>
                 <p className="text-xs text-slate-500">{o.signedAt ? `Signed ${mt(o.signedAt)}` : o.declinedAt ? "Declined" : o.id === signer.id ? "Your signature goes here" : "Waiting to sign"}</p>
               </div>
             ))}

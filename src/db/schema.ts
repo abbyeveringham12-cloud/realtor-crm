@@ -1,4 +1,5 @@
 import {
+  primaryKey,
   boolean,
   index,
   integer,
@@ -160,6 +161,21 @@ export const deals = pgTable(
     index("deals_contact_idx").on(t.contactId),
     index("deals_property_idx").on(t.propertyType, t.bedrooms),
   ],
+);
+
+/** Extra contacts on a deal (the main one stays in deals.contact_id). */
+export const dealContacts = pgTable(
+  "deal_contacts",
+  {
+    dealId: uuid("deal_id")
+      .notNull()
+      .references(() => deals.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contacts.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.dealId, t.contactId] }), index("deal_contacts_contact_idx").on(t.contactId)],
 );
 
 export const stageHistory = pgTable(
@@ -330,6 +346,8 @@ export const agreementSigners = pgTable(
     routingOrder: smallint("routing_order").notNull().default(1),
     name: text("name").notNull(),
     email: text("email").notNull(),
+    /** When the party on the agreement isn't the person signing (e.g. a numbered company): the name on the agreement. */
+    partyName: text("party_name"),
     tokenHash: text("token_hash").notNull().unique(),
     /** When this signer's current link was last emailed (first send, resend or reminder). */
     emailedAt: timestamp("emailed_at", { withTimezone: true }),

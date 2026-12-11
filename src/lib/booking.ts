@@ -23,10 +23,10 @@ export async function bookingHost(slug: string) {
   return null;
 }
 
-/** All enabled booking pages (for the short /book link). */
-export async function enabledBookingSlugs() {
+/** All turned-on booking pages, paused ones included (for the short /book link). */
+export async function enabledBookingLinks() {
   const rows = await db.select().from(schema.users);
-  return rows.flatMap((u) => (u.booking ? bookingLinksOf(u) : []).filter((l) => l.enabled && !l.paused).map((l) => l.slug));
+  return rows.flatMap((u) => bookingLinksOf(u).filter((l) => l.enabled).map((settings) => ({ user: u, settings })));
 }
 
 /** Is this link name used by any booking link (anyone's), other than the one being saved? */

@@ -8,6 +8,7 @@ import { db, schema } from "@/db";
 import type { User } from "@/db/schema";
 import { addEmailTracking } from "@/lib/email-tracking";
 import { inlineDataImages, sendGmail } from "@/lib/gmail";
+import { deleteDrafts } from "@/lib/gmail-inbox";
 import { cleanEmailHtml, htmlToText } from "@/lib/html";
 import { fillMergeFields, type MergeValues } from "@/lib/merge-fields";
 
@@ -60,13 +61,17 @@ export async function deliverEmail(
     dealId: string | null;
     extraMetadata?: Record<string, unknown>;
     confidential?: Confidential | null;
-    /** Reply in an existing Gmail thread (sequence follow-ups). */
+    /** Reply in an existing Gmail thread (sequence follow-ups, Inbox replies). */
     thread?: { threadId: string; inReplyTo: string | null } | null;
+    /** The email being replied to, quoted under the reply like Gmail does. Not saved on the timeline. */
+    quoteHtml?: string | null;
   },
 ) {
   const signature = m.includeSignature ? cleanEmailHtml(user.emailSignature) : null;
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px">${m.bodyHtml}${signature ? `<br><div>${signature}</div>` : ""}</div>`;
-  const text = [htmlToText(m.bodyHtml), signature ? htmlToText(signature) : ""].filter(Boolean).join("\n\n");
+  const quote = m.quoteHtml ? cleanEmailHtml(m.quoteHtml) : null;
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px">${m.bodyHtml}${signature ? `<br><div>${signature}</div>` : ""}${quote ? `<br><div class="gmail_quote">${quote}</div>` : ""}</div>`;
+  const text = [htmlToText(m.bodyHtml), signature ? htmlToText(signature) : "", quote ? htmlToText(quote).split("\n").map((l) => `> ${l}`).join("\n") : ""].filter(Boolean).join("\n\n");
+  const loggedText = [htmlToText(m.bodyHtml), signature ? htmlToText(signature) : ""].filter(Boolean).join("\n\n");
   const attachments = m.attachments ?? [];
   const cc = m.cc ?? [];
   const bcc = m.bcc ?? [];
@@ -118,7 +123,7 @@ export async function deliverEmail(
     type: "email",
     direction: "OUTBOUND",
     subject: m.subject,
-    body: text,
+    body: loggedText,
     bodyHtml: cleanEmailHtml(`${m.bodyHtml}${signature ? `<br>${signature}` : ""}`),
     contactId: m.contactId,
     dealId: m.dealId,
@@ -217,6 +222,12 @@ export type ComposePayload = {
   followUp: { type: string; dueAt: string | null } | null;
   completeTaskId: string | null;
   confidential: { expiresAt: string; passcodePhone: string | null } | null;
+  /** Inbox replies: continue this Gmail thread. */
+  thread?: { threadId: string; inReplyTo: string | null } | null;
+  /** Inbox replies: the earlier email, quoted under the reply in the sent email (not on the timeline). */
+  quoteHtml?: string | null;
+  /** Sent from an Inbox draft: discard that Gmail draft once it's gone out. */
+  draftId?: string | null;
 };
 
 /** Send a composed email now, then add the follow-up task and complete the task it came from. */
@@ -233,7 +244,10 @@ export async function runCompose(user: User, p: ComposePayload) {
     contactId: p.contactId,
     dealId: p.dealId,
     confidential: p.confidential ? { expiresAt: new Date(p.confidential.expiresAt), passcodePhone: p.confidential.passcodePhone } : null,
+    thread: p.thread ?? null,
+    quoteHtml: p.quoteHtml ?? null,
   });
+  if (p.draftId) await deleteDrafts(user, [p.draftId]).catch(() => null);
   if (p.followUp) {
     const type = p.followUp.type;
     await db.insert(activities).values({

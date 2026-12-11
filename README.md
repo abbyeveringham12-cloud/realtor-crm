@@ -50,7 +50,7 @@ You need free accounts on **GitHub**, **Supabase**, **Netlify** and **Google Clo
    ```
    `db:seed` adds the pipeline, groups and lead sources from `brand.config.ts`, plus your first user. It is safe to run again.
 
-   No computer handy? Paste the contents of `drizzle/0000_init.sql` into the Supabase **SQL editor** and run it instead of `db:migrate`, then run `db:seed` later from anywhere.
+   No computer handy? Paste each `drizzle/*.sql` file, in number order (`0000_init.sql` first), into the Supabase **SQL editor** and run it instead of `db:migrate`, then run `db:seed` later from anywhere.
 
 ### b. Google sign-in, Gmail and Calendar (Google Cloud console)
 1. Create a project. **APIs & Services > Library**: enable the **Gmail API** and **Google Calendar API**.

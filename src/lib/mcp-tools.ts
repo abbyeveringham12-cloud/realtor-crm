@@ -379,10 +379,10 @@ export const TOOLS = [
   tool({
     name: "pipeline_summary",
     title: "Pipeline summary",
-    description: "The deal stages in board order with how many deals and how much projected revenue sit in each, plus contact and task totals.",
+    description: "The deal stages in board order with how many deals and how much projected revenue sit in each, plus the contact total and your own open/overdue task counts.",
     readOnly: true,
     input: z.object({}),
-    async run() {
+    async run(_args, ctx) {
       const mid = sql<string | null>`sum(case when ${deals.revenueMin} is not null and ${deals.revenueMax} is not null then (${deals.revenueMin} + ${deals.revenueMax}) / 2 else coalesce(${deals.revenueMin}, ${deals.revenueMax}) end)`;
       const [byStage, [totals]] = await Promise.all([
         db
@@ -394,8 +394,8 @@ export const TOOLS = [
         db
           .select({
             contacts: sql<number>`(select count(*)::int from ${contacts})`,
-            open_tasks: sql<number>`(select count(*)::int from ${activities} where type = 'task' and completed_at is null)`,
-            overdue_tasks: sql<number>`(select count(*)::int from ${activities} where type = 'task' and completed_at is null and due_at < now())`,
+            open_tasks: sql<number>`(select count(*)::int from ${activities} where type = 'task' and completed_at is null and owner_id = ${ctx.user.id})`,
+            overdue_tasks: sql<number>`(select count(*)::int from ${activities} where type = 'task' and completed_at is null and due_at < now() and owner_id = ${ctx.user.id})`,
           })
           .from(sql`(select 1) as x`),
       ]);

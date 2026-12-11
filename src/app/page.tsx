@@ -9,12 +9,29 @@ import { money } from "@/lib/format";
 import { LTV_RATE, LTV_TIERS, LTV_YEARS, ltvTierFor } from "@/lib/ltv";
 import { GrowthGoal } from "@/components/growth-goal";
 import { GROWTH_GOAL } from "@/lib/goals";
-import { dashboardStats, growthGoalStats } from "@/lib/queries";
+import { dashboardStats, growthGoalStats, openTasks } from "@/lib/queries";
+import { fullName, relative } from "@/lib/format";
+import { currentUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 export default async function Dashboard() {
-  const [{ byStage, byMonth, totals, revenueByStage }, goal] = await Promise.all([dashboardStats(), growthGoalStats(GROWTH_GOAL.start)]);
+  const me = await currentUser();
+  // Open tasks is the signed-in person's own count (an unknown user gets a count of nobody's).
+  const myId = me?.id ?? "00000000-0000-0000-0000-000000000000";
+  const [{ byStage, byMonth, totals, revenueByStage }, goal, myTasks] = await Promise.all([dashboardStats(myId), growthGoalStats(GROWTH_GOAL.start), openTasks(myId)]);
+  const now = Date.now();
+  // Top 5 of my open tasks: openTasks already sorts high priority first, then soonest due.
+  const tasks = myTasks.slice(0, 5).map(({ task, contactFirst, contactLast, contactEmail, dealName }) => ({
+    id: task.id,
+    title: task.subject || task.body || "Task",
+    about: [task.contactId ? fullName({ firstName: contactFirst, lastName: contactLast, email: contactEmail }) : null, dealName].filter(Boolean).join(" · ") || null,
+    due: task.dueAt ? relative(task.dueAt) : "No due date",
+    overdue: !!task.dueAt && task.dueAt.getTime() < now,
+    high: task.priority === "high",
+    href: task.dealId ? `/deals/${task.dealId}` : task.contactId ? `/contacts/${task.contactId}` : "/tasks",
+  }));
+  const taskSummary = `${totals?.openTasks ?? 0} open · ${totals?.overdueTasks ?? 0} overdue`;
   // Lifetime value per tier: full LTV of the deals in those stages, then the tier's share of it.
   const tiers = LTV_TIERS.map((t) => ({ ...t, deals: 0, fullLtv: 0, stageRows: [] as { label: string; deals: number; ltv: number }[] }));
   for (const r of revenueByStage) {
@@ -35,12 +52,11 @@ export default async function Dashboard() {
     { label: "Contacts", value: totals?.contacts ?? 0, href: "/contacts" },
     { label: "Open deals", value: open.reduce((n, s) => n + s.count, 0), href: "/deals" },
     { label: "Won deals", value: won, href: "/deals/won" },
-    { label: "Open tasks", value: totals?.openTasks ?? 0, sub: `${totals?.overdueTasks ?? 0} overdue`, href: "/tasks" },
   ];
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4">
       <h1 className="text-lg font-semibold">Dashboard</h1>
-      <DashboardTop stats={stats} />
+      <DashboardTop stats={stats} tasks={tasks} taskSummary={taskSummary} />
       <div className="font-inter">
         <GrowthGoal stats={goal} />
       </div>

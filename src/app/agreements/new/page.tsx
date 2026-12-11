@@ -23,7 +23,7 @@ export default async function NewAgreementPage({ searchParams }: { searchParams:
   const [draft] = draftId ? await db.select().from(schema.agreements).where(eq(schema.agreements.id, draftId)) : [];
   if (draft && draft.status !== "draft") redirect(`/agreements/${draft.id}`);
   const draftSigners = draft
-    ? await db.select({ name: schema.agreementSigners.name, email: schema.agreementSigners.email, order: schema.agreementSigners.routingOrder }).from(schema.agreementSigners).where(eq(schema.agreementSigners.agreementId, draft.id)).orderBy(asc(schema.agreementSigners.position))
+    ? await db.select({ name: schema.agreementSigners.name, email: schema.agreementSigners.email, order: schema.agreementSigners.routingOrder, partyName: schema.agreementSigners.partyName }).from(schema.agreementSigners).where(eq(schema.agreementSigners.agreementId, draft.id)).orderBy(asc(schema.agreementSigners.position))
     : [];
   let dealId = draft ? (draft.dealId ?? undefined) : uuid(sp.deal);
   let contactId = draft ? (draft.contactId ?? undefined) : uuid(sp.contact);
@@ -77,7 +77,7 @@ export default async function NewAgreementPage({ searchParams }: { searchParams:
       initialRecipients={
         draft
           ? [
-              ...draftSigners.map((s, i) => ({ name: s.name, email: s.email, role: "sign" as const, order: draft.signingOrder ? s.order : i + 1 })),
+              ...draftSigners.map((s, i) => ({ name: s.name, email: s.email, partyName: s.partyName ?? "", company: !!s.partyName, role: "sign" as const, order: draft.signingOrder ? s.order : i + 1 })),
               ...(draft.ccRecipients ?? []).map((r) => ({ ...r, role: "copy" as const, order: 1 })),
             ]
           : undefined

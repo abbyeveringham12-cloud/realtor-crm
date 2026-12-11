@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { deleteActivity, toggleTask } from "@/lib/actions";
 import { removeConfidentialAccess } from "@/lib/email-tools";
 import { PRIORITIES, REPEATS, TASK_TYPES } from "@/lib/due";
@@ -74,12 +74,15 @@ export function Timeline({
   ctx,
   dealPanel,
   compact,
+  phoneActionsAbove,
   children,
 }: {
   items: TimelineItem[];
   ctx: RecordContext;
   dealPanel?: DealPanelData;
   compact?: boolean;
+  /** On phones the page shows its own <PhoneQuickActions> higher up, so hide this row there. */
+  phoneActionsAbove?: boolean;
   children?: React.ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>("all");
@@ -87,6 +90,12 @@ export function Timeline({
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [expanded, setExpanded] = useState({ open: true, v: 0 });
   const [panel, setPanel] = useState<Panel>(null);
+  useEffect(() => {
+    if (!phoneActionsAbove) return;
+    const open = (e: Event) => setPanel((e as CustomEvent<Panel>).detail);
+    window.addEventListener(ACTION_EVENT, open);
+    return () => window.removeEventListener(ACTION_EVENT, open);
+  }, [phoneActionsAbove]);
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -113,13 +122,8 @@ export function Timeline({
 
   return (
     <div className="space-y-4">
-      <div className={clsx("flex flex-wrap items-center justify-center", compact ? "gap-1 [&>button]:w-14" : "card gap-2 p-3")}>
-        <QuickAction label="Note" onClick={() => setPanel({ kind: "log", type: "note" })} icon="M4 3h9l3 3v11H4z M7 8h6 M7 11h6 M7 14h3" />
-        <QuickAction label="Email" onClick={() => setPanel({ kind: "email" })} icon="M3 5h14v10H3z M3 5l7 6 7-6" />
-        <QuickAction label="Text" onClick={() => setPanel({ kind: "text" })} icon="M4 4h12v9H9l-4 3v-3H4z M7 8h6 M7 10.5h4" />
-        <QuickAction label="Call" onClick={() => setPanel({ kind: "log", type: "call" })} icon="M5 3h3l2 4-2 1a8 8 0 0 0 4 4l1-2 4 2v3a2 2 0 0 1-2 2A13 13 0 0 1 3 5a2 2 0 0 1 2-2z" />
-        <QuickAction label="Task" onClick={() => setPanel({ kind: "task" })} icon="M4 5h2v2H4z M9 6h8 M4 10h2v2H4z M9 11h8 M4 15h2v2H4z M9 16h8" />
-        <QuickAction label="Meeting" onClick={() => setPanel({ kind: "log", type: "meeting" })} icon="M3 5h14v12H3z M3 9h14 M7 3v4 M13 3v4" />
+      <div className={clsx("flex-wrap items-center justify-center", phoneActionsAbove ? "hidden md:flex" : "flex", compact ? "gap-1 [&>button]:w-14" : "card gap-2 p-3")}>
+        <BasicActions setPanel={setPanel} />
         {dealPanel && <QuickAction label="+ Deal" onClick={() => setPanel({ kind: "deal" })} icon="M3 7h14v10H3z M7 7V4h6v3 M10 10v4 M8 12h4" />}
       </div>
 
@@ -220,6 +224,30 @@ function groupByMonth(list: TimelineItem[]) {
     map.get(key)!.push(i);
   }
   return [...map.entries()];
+}
+
+const ACTION_EVENT = "timeline-action";
+
+function BasicActions({ setPanel }: { setPanel: (p: Panel) => void }) {
+  return (
+    <>
+      <QuickAction label="Note" onClick={() => setPanel({ kind: "log", type: "note" })} icon="M4 3h9l3 3v11H4z M7 8h6 M7 11h6 M7 14h3" />
+      <QuickAction label="Email" onClick={() => setPanel({ kind: "email" })} icon="M3 5h14v10H3z M3 5l7 6 7-6" />
+      <QuickAction label="Text" onClick={() => setPanel({ kind: "text" })} icon="M4 4h12v9H9l-4 3v-3H4z M7 8h6 M7 10.5h4" />
+      <QuickAction label="Call" onClick={() => setPanel({ kind: "log", type: "call" })} icon="M5 3h3l2 4-2 1a8 8 0 0 0 4 4l1-2 4 2v3a2 2 0 0 1-2 2A13 13 0 0 1 3 5a2 2 0 0 1 2-2z" />
+      <QuickAction label="Task" onClick={() => setPanel({ kind: "task" })} icon="M4 5h2v2H4z M9 6h8 M4 10h2v2H4z M9 11h8 M4 15h2v2H4z M9 16h8" />
+      <QuickAction label="Meeting" onClick={() => setPanel({ kind: "log", type: "meeting" })} icon="M3 5h14v12H3z M3 9h14 M7 3v4 M13 3v4" />
+    </>
+  );
+}
+
+/** Note/Email/Text/Call/Task/Meeting in one row, for the top of a record page on phones. Opens the page's <Timeline phoneActionsAbove> panels. */
+export function PhoneQuickActions() {
+  return (
+    <div className="flex justify-between [&>button]:w-auto [&>button]:flex-1">
+      <BasicActions setPanel={(p) => window.dispatchEvent(new CustomEvent(ACTION_EVENT, { detail: p }))} />
+    </div>
+  );
 }
 
 function QuickAction({ label, icon, onClick }: { label: string; icon: string; onClick: () => void }) {

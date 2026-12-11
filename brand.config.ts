@@ -27,13 +27,13 @@ export const brand = {
 
   /** Colours (hex). primary = buttons and links, dark = headings and top bar, light = soft highlights. */
   colors: {
-    primary: "#2563eb",
-    dark: "#1e3a8a",
-    light: "#bfdbfe",
-    lightest: "#eff6ff",
-    accent: "#f472b6",
+    primary: "#1590a8",
+    dark: "#163a40",
+    light: "#bfe8f0",
+    lightest: "#e6f4f7",
+    accent: "#4fc3d9",
     /** Top navigation bar background. */
-    nav: "#1e3a8a",
+    nav: "#163a40",
   },
 
   /** Any Google Font name (fonts.google.com). */
