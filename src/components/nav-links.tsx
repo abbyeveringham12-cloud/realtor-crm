@@ -58,7 +58,7 @@ const itemClass = (active: boolean) =>
 export function NavLinks() {
   const path = usePathname();
   return (
-    <nav className="no-native-scrollbar flex h-full min-w-0 items-stretch overflow-x-auto text-sm">
+    <nav className="flex h-full min-w-0 items-stretch text-sm">
       {links.map((l) => {
         const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
         if (l.children) return <NavDropdown key={l.href} item={l} active={active} />;
