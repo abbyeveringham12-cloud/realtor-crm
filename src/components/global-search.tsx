@@ -75,7 +75,7 @@ export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
   );
 
   return (
-    <div ref={ref} className={clsx("relative", phone ? "w-full" : "ml-auto w-full max-w-xs")}>
+    <div ref={ref} className={clsx("relative", phone ? "w-full" : "w-full")}>
       <form
         action="/search"
         onSubmit={(e) => {
@@ -83,7 +83,14 @@ export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
           if (active >= 0 && items[active]) go(hrefOf(items[active]!));
           else if (q.trim()) go(allHref);
         }}
+        className="relative"
       >
+        {!phone && (
+          <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-4-4" />
+          </svg>
+        )}
         <input
           name="q"
           type="search"
@@ -104,12 +111,12 @@ export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
               setActive((a) => Math.max(a - 1, -1));
             }
           }}
-          placeholder="Search contacts and deals"
+          placeholder={phone ? "Search people and deals" : "Search"}
           aria-label="Search contacts and deals"
           className={
             phone
               ? "w-full rounded-full border border-white/30 bg-nav px-4 py-2 text-base text-white placeholder:text-brand-sky/70 outline-none focus:border-brand-sky"
-              : "w-full rounded-md border border-white/20 bg-white/10 px-3 py-1 text-sm text-white placeholder:text-brand-sky/70 outline-none focus:border-brand-sky"
+              : "w-full rounded-full border-0 bg-white py-1.5 pl-8 pr-3 text-sm font-normal text-slate-900 placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-brand-pink"
           }
         />
       </form>

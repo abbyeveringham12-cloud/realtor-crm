@@ -44,7 +44,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <h1 className="text-lg font-semibold">Deals</h1>
+        <h1 className="text-[22px] font-bold">Deals</h1>
         <span className="text-sm text-slate-500">{deals.length} total</span>
         <div className="ml-4 flex overflow-hidden rounded-md border border-slate-300 text-sm">
           <Link href={href({ view: undefined })} className={clsx("px-3 py-1", view === "board" ? "bg-brand-navy text-white" : "bg-white")}>

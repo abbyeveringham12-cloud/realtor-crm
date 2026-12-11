@@ -9,7 +9,7 @@ export async function AgreementsCard({ dealId, contactId }: { dealId?: string; c
   return (
     <div className="card p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Agreements</h2>
+        <h2 className="panel-head">Agreements</h2>
         <Link href={newHref} className="btn-primary rounded-full px-3 py-1 text-xs">Send agreement</Link>
       </div>
       {rows.length ? (

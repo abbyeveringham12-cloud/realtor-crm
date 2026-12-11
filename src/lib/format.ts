@@ -59,3 +59,11 @@ export function hubspotDate(date: Date | string | null | undefined) {
   const date_ = d.toLocaleDateString("en-US", { timeZone: APP_TIME_ZONE, month: "short", day: "numeric", year: "numeric" });
   return `${date_} ${time}`;
 }
+
+/** Steady, friendly avatar colour per name (same name, same colour). */
+const AVATAR_COLORS = ["#e57d6b", "#5b8def", "#2e9e5b", "#a073d9", "#e0a238", "#1590a8", "#d9668f", "#5f7d95"];
+export function avatarColor(name: string) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
+}

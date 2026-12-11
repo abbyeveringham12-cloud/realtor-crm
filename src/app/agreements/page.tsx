@@ -39,7 +39,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
   return (
     <div className="mx-auto max-w-[1200px] space-y-4 px-4 pb-6 pt-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold">Agreements</h1>
+        <h1 className="text-[22px] font-bold">Agreements</h1>
         <div className="flex flex-wrap gap-1 text-sm">
           {["", ...FILTERS].map((s) => (
             <Link key={s || "all"} href={s ? `/agreements?status=${s}` : "/agreements"} className={`rounded-full px-3 py-1 ${(status ?? "") === s ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100"}`}>

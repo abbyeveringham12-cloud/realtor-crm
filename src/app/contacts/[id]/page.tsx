@@ -13,7 +13,8 @@ import { SequencesCard } from "@/components/sequences-card";
 import { Timeline } from "@/components/timeline";
 import { QuoCallSync } from "@/components/quo-call-sync";
 import { deleteContact } from "@/lib/actions";
-import { fullName, initials, relative } from "@/lib/format";
+import { avatarColor, fullName, initials, relative } from "@/lib/format";
+import { Icon } from "@/components/nav-icons";
 import { revenueRange } from "@/lib/property";
 import { getContact, getContactDeals, getStages, getTimeline, getUsers, scheduledEmailsFor } from "@/lib/queries";
 import { ScheduledEmails } from "@/components/scheduled-emails";
@@ -42,12 +43,32 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   return (
     <div className="grid gap-4 p-4 lg:grid-cols-[300px_minmax(0,1fr)_280px]">
       <aside className="space-y-4">
-        <Link href="/contacts" className="text-sm text-brand-700 hover:underline">← Contacts</Link>
+        <Link href="/contacts" className="text-sm font-medium text-brand-700 hover:underline">‹ Back to People</Link>
         <div className="card p-4">
-          <div className="flex items-center gap-3">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-100 text-base font-semibold text-brand-700">
+          <div className="mb-3 flex items-center gap-3">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-full text-[17px] font-bold text-white" style={{ background: avatarColor(name) }}>
               {initials(name)}
             </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-[19px] font-bold leading-tight">{name}</h1>
+              <p className="text-xs text-slate-500">Added {relative(c.createdAt)}</p>
+            </div>
+          </div>
+          <div className="mb-3 flex gap-2">
+            {c.phone && (
+              <a href={`tel:${c.phone}`} className="btn-secondary flex-1 rounded-full" title="Call">
+                <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg>
+                Call
+              </a>
+            )}
+            {c.email && (
+              <a href={`mailto:${c.email}`} className="btn-secondary flex-1 rounded-full" title="Email">
+                <Icon name="mail" />
+                Email
+              </a>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
             <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-3">
               <AutoField label="First name" value={c.firstName} save={field("firstName")} stacked />
               <AutoField label="Last name" value={c.lastName} save={field("lastName")} stacked />
@@ -74,7 +95,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
         </div>
         <div className="card p-4">
           <div className="mb-2 flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold">About this contact</h2>
+            <h2 className="panel-head"><Icon name="note" />Details</h2>
             <span className="text-[11px] text-slate-400">Saves as you type</span>
           </div>
           <div className="space-y-1.5">
@@ -140,17 +161,17 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
       <aside className="space-y-4">
         <div className="card p-4">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Deals ({deals.length})</h2>
-            <Link href={`/deals/new?contactId=${id}`} className="text-xs text-brand-700 hover:underline">+ Add</Link>
+            <h2 className="panel-head"><Icon name="deals" />Deals ({deals.length})</h2>
+            <Link href={`/deals/new?contactId=${id}`} className="add-dot" title="Add deal" aria-label="Add deal">+</Link>
           </div>
           <ul className="space-y-2 text-sm">
             {deals.map((d) => (
-              <li key={d.id} className="rounded border border-slate-200 p-2">
+              <li key={d.id} className="rounded-md border border-slate-200 p-2.5 hover:border-brand-500">
                 <Link href={`/deals/${d.id}`} className="font-medium text-brand-700 hover:underline">{d.name}</Link>
                 <p className="text-xs text-slate-500">{d.stageLabel}{revenueRange(d.revenueMin, d.revenueMax) ? ` · ${revenueRange(d.revenueMin, d.revenueMax)}` : ""}</p>
               </li>
             ))}
-            {deals.length === 0 && <li className="text-slate-400">No deals.</li>}
+            {deals.length === 0 && <li className="text-slate-500">No deals yet</li>}
           </ul>
         </div>
         <SequencesCard contactId={id} />

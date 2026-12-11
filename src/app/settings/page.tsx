@@ -95,7 +95,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   if (!section) {
     return (
       <div className="mx-auto max-w-6xl space-y-4 p-4">
-        <h1 className="text-lg font-semibold">Settings</h1>
+        <h1 className="text-[22px] font-bold">Admin</h1>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {SECTIONS.map((x) => (
             <Link key={x.key} href={`/settings?s=${x.key}`} className="card group flex gap-3 p-4 hover:border-brand-500">

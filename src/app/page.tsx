@@ -55,7 +55,7 @@ export default async function Dashboard() {
   ];
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4">
-      <h1 className="text-lg font-semibold">Dashboard</h1>
+      <h1 className="text-[22px] font-bold">Dashboard</h1>
       <DashboardTop stats={stats} tasks={tasks} taskSummary={taskSummary} />
       <div className="font-inter">
         <GrowthGoal stats={goal} />

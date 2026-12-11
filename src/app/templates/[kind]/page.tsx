@@ -50,7 +50,7 @@ export default async function TemplatesPage({
   return (
     <div className="mx-auto max-w-6xl p-4">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold">{KINDS[kind]}</h1>
+        <h1 className="text-[22px] font-bold">{KINDS[kind]}</h1>
         <TemplatesTabs current={kind} />
         <Link href={`/templates/${kind}?new=1`} className="btn-primary ml-auto rounded-full px-4">+ New template</Link>
       </div>

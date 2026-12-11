@@ -133,15 +133,15 @@ export function Timeline({
         <h2 className="border-t border-slate-200 pt-4 text-sm font-semibold">Recent activity</h2>
       ) : (
       <div>
-        <div className="no-native-scrollbar flex overflow-x-auto overflow-y-hidden border-b border-slate-300 text-sm">
+        <div className="no-native-scrollbar flex overflow-x-auto overflow-y-hidden border-b border-slate-200 text-sm">
           {TABS.map((t) => (
             <button
               key={t.key}
               type="button"
               onClick={() => { setTab(t.key); setFilters((f) => ({ ...f, direction: "", status: "" })); }}
               className={clsx(
-                "-mb-px shrink-0 border-b-4 px-4 py-2.5",
-                tab === t.key ? "border-slate-800 font-semibold text-slate-900" : "border-transparent text-slate-600 hover:text-slate-900",
+                "-mb-px shrink-0 border-b-2 px-3.5 py-2.5 font-medium",
+                tab === t.key ? "border-brand-600 text-[#1d2833]" : "border-transparent text-slate-500 hover:text-[#1d2833]",
               )}
             >
               {t.label}
@@ -156,7 +156,7 @@ export function Timeline({
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={`Search ${noun}`}
-                className="w-64 rounded-full border border-slate-400 bg-white py-1.5 pl-4 pr-9 text-sm outline-none focus:border-brand-500"
+                className="w-64 rounded-full border border-slate-300 bg-white py-1.5 pl-4 pr-9 text-sm outline-none focus:border-brand-500"
               />
               <svg viewBox="0 0 20 20" className="pointer-events-none absolute right-3 top-2 size-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="9" cy="9" r="5.5" /><path d="M13 13l4 4" /></svg>
             </div>
@@ -252,8 +252,8 @@ export function PhoneQuickActions() {
 
 function QuickAction({ label, icon, onClick }: { label: string; icon: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex w-16 flex-col items-center gap-1 text-xs text-slate-600 hover:text-slate-900">
-      <span className="flex size-10 items-center justify-center rounded-full border border-slate-300 bg-white hover:bg-slate-50">
+    <button type="button" onClick={onClick} className="group flex w-16 flex-col items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900">
+      <span className="flex size-10 items-center justify-center rounded-full bg-brand-50 text-brand-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
         <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round"><path d={icon} /></svg>
       </span>
       {label}
@@ -263,7 +263,7 @@ function QuickAction({ label, icon, onClick }: { label: string; icon: string; on
 
 function PillButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="flex items-center gap-2 rounded-full border border-slate-400 bg-white px-4 py-1.5 text-sm hover:bg-slate-50">
+    <button type="button" onClick={onClick} className="flex items-center gap-2 rounded-full border border-brand-600 bg-white px-4 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">
       {children}
     </button>
   );
@@ -303,7 +303,7 @@ function FilterButton({
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters({ ...filters, [k]: v });
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-full border border-slate-400 bg-white px-4 py-1.5 text-sm hover:bg-slate-50">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-full border border-brand-600 bg-white px-4 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">
         <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 5h14M3 10h14M3 15h14" /><circle cx="7" cy="5" r="1.5" fill="white" /><circle cx="13" cy="10" r="1.5" fill="white" /><circle cx="8" cy="15" r="1.5" fill="white" /></svg>
         Filters{count ? ` (${count})` : ""}
       </button>

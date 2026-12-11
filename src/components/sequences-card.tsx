@@ -8,7 +8,7 @@ export async function SequencesCard({ contactId, dealId }: { contactId: string |
   return (
     <div className="card p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Sequences</h2>
+        <h2 className="panel-head">Action plans</h2>
         <EnrollButton contactId={contactId} dealId={dealId ?? null} options={options} />
       </div>
       <RecordEnrollments rows={rows} />

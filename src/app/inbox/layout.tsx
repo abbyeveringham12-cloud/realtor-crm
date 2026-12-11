@@ -16,7 +16,7 @@ export default async function InboxLayout({ children }: { children: React.ReactN
     return (
       <div className="mx-auto max-w-lg p-6">
         <div className="card space-y-3 p-6 text-sm">
-          <h1 className="text-lg font-semibold">Inbox</h1>
+          <h1 className="text-[22px] font-bold">Inbox</h1>
           <p>{me.gmailRefreshToken ? "The CRM needs permission to read your Gmail to show your inbox." : "Connect your Gmail to see your inbox here."}</p>
           <a href="/api/gmail/connect?back=/inbox" className="btn-primary rounded-full px-5 py-2">{me.gmailRefreshToken ? "Reconnect Google" : "Connect Gmail"}</a>
         </div>

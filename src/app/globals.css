@@ -17,10 +17,11 @@
   --font-inter: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
-/* HubSpot-style contrast: white cards on a neutral light grey (no blue tint), slightly bolder and darker text, firmer borders. */
+/* Lead-follow-up desk look: white panels on a cool light grey, calm dense type, thin lines. */
 body {
-  @apply bg-[#ebebeb] text-slate-900 antialiased;
-  font-weight: 500;
+  @apply bg-[#eef1f4] text-[#1d2833] antialiased;
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 /* Home-screen app on iPhone: keep content clear of the home bar (and the notch when turned sideways), no grey flash on tap. */
@@ -32,25 +33,25 @@ body {
 }
 
 @utility input {
-  @apply w-full rounded-md border-[1.5px] border-neutral-300 bg-white px-3 py-1.5 text-sm shadow-xs outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+  @apply w-full rounded-md border border-[#d3dae2] bg-white px-3 py-1.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
 }
 @utility label {
-  @apply mb-1 block text-xs font-semibold text-slate-600;
+  @apply mb-1 block text-xs font-semibold text-[#6b7785];
 }
 @utility btn {
   @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-brand-600 font-semibold text-white hover:bg-brand-700;
+  @apply btn border border-brand-600 bg-brand-600 font-semibold text-white hover:border-brand-700 hover:bg-brand-700;
 }
 @utility btn-secondary {
-  @apply btn border-[1.5px] border-neutral-300 bg-white font-semibold text-slate-800 hover:bg-slate-50;
+  @apply btn border border-[#d3dae2] bg-white font-medium text-[#1d2833] hover:border-brand-500;
 }
 @utility btn-danger {
   @apply btn text-red-600 hover:bg-red-50;
 }
 @utility card {
-  @apply rounded-lg border-2 border-[#d6d6d6] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.07)];
+  @apply rounded-lg border border-[#dfe4ea] bg-white;
 }
 
 /*
@@ -58,14 +59,14 @@ body {
  * (wrapped in .font-inter), which keeps its original look.
  */
 @layer utilities {
-  .text-slate-400:not(.font-inter *) { color: var(--color-slate-500); }
-  .text-slate-500:not(.font-inter *) { color: var(--color-slate-700); }
-  .text-slate-600:not(.font-inter *) { color: var(--color-slate-800); }
-  .border-slate-100:not(.font-inter *) { border-color: var(--color-neutral-200); }
-  .border-slate-200:not(.font-inter *) { border-color: var(--color-neutral-300); }
-  .border-slate-300:not(.font-inter *) { border-color: var(--color-neutral-300); }
-  .divide-slate-100:not(.font-inter *) > :not(:last-child) { border-color: var(--color-neutral-200); }
-  .divide-slate-200:not(.font-inter *) > :not(:last-child) { border-color: var(--color-neutral-300); }
+  .text-slate-400:not(.font-inter *) { color: #8a95a2; }
+  .text-slate-500:not(.font-inter *) { color: #6b7785; }
+  .text-slate-600:not(.font-inter *) { color: #4f5b68; }
+  .border-slate-100:not(.font-inter *) { border-color: #e9edf1; }
+  .border-slate-200:not(.font-inter *) { border-color: #dfe4ea; }
+  .border-slate-300:not(.font-inter *) { border-color: #d3dae2; }
+  .divide-slate-100:not(.font-inter *) > :not(:last-child) { border-color: #e9edf1; }
+  .divide-slate-200:not(.font-inter *) > :not(:last-child) { border-color: #dfe4ea; }
   .font-inter { font-weight: 400; }
   .font-inter .card, .font-inter.card { border-width: 1px; border-color: var(--color-slate-200); box-shadow: none; }
 }
@@ -125,3 +126,19 @@ body {
 /* Confidential mode page: no selecting, no printing. */
 .confidential { -webkit-user-select: none; user-select: none; }
 @media print { .confidential { display: none !important; } }
+
+/* Section heading inside a panel (people list, profile side panels). */
+@utility panel-head {
+  @apply flex items-center gap-2 text-sm font-semibold text-[#1d2833];
+}
+/* Small round "+" button beside panel headings. */
+@utility add-dot {
+  @apply inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold leading-none text-white hover:bg-brand-700;
+}
+/* Underlined tab row (Tasks, People lists, Deals). */
+@utility subtab {
+  @apply -mb-px whitespace-nowrap border-b-2 border-transparent px-1 py-2.5 text-sm font-medium text-[#6b7785] hover:text-[#1d2833];
+}
+@utility subtab-on {
+  @apply subtab border-brand-600 text-[#1d2833];
+}

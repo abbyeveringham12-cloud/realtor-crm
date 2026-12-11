@@ -174,8 +174,8 @@ export function Board({
         }}
       >
         <HScroll className="flex h-[calc(100vh-11rem)] min-h-96 gap-3 px-4 pb-4">
-          {visible.map((s) => (
-            <Column key={s.id} stage={s} deals={byStage.get(s.id) ?? []} openId={openId} onOpen={openDeal} onEdit={() => setStageParam(s.id)} />
+          {visible.map((s, i) => (
+            <Column key={s.id} color={stageColor(s, i)} stage={s} deals={byStage.get(s.id) ?? []} openId={openId} onOpen={openDeal} onEdit={() => setStageParam(s.id)} />
           ))}
         </HScroll>
         <DragOverlay>{active ? <Tile deal={active} dragging /> : null}</DragOverlay>
@@ -203,13 +203,23 @@ export function Board({
   );
 }
 
+/** Colour strip on top of each stage column: a fixed rainbow by position, green for won, red for lost. */
+const STAGE_COLORS = ["#a78bfa", "#f59e8b", "#818cf8", "#fbbf24", "#38bdf8", "#facc15", "#34d399", "#f472b6", "#60a5fa"];
+function stageColor(stage: BoardStage, i: number) {
+  if (stage.kind === "won") return "#4ade80";
+  if (stage.kind === "lost") return "#f87171";
+  return STAGE_COLORS[i % STAGE_COLORS.length]!;
+}
+
 function Column({
+  color,
   stage,
   deals,
   openId,
   onOpen,
   onEdit,
 }: {
+  color: string;
   stage: BoardStage;
   deals: BoardTile[];
   openId: string | null;
@@ -223,37 +233,33 @@ function Column({
     <section
       ref={setNodeRef}
       className={clsx(
-        "flex w-72 shrink-0 flex-col rounded-lg border bg-slate-50 transition-colors",
-        isOver ? "border-brand-500 bg-brand-50" : "border-slate-200",
+        "flex w-64 shrink-0 flex-col rounded-md border border-t-4 transition-colors",
+        isOver ? "border-brand-500 bg-brand-50" : "border-slate-200 bg-white",
       )}
+      style={{ borderTopColor: color }}
     >
-      <header
-        className={clsx(
-          "rounded-t-lg border-b border-slate-200 px-3 py-2",
-          stage.kind === "won" && "border-t-4 border-t-emerald-500",
-          stage.kind === "lost" && "border-t-4 border-t-slate-400",
-        )}
-      >
+      <header className="px-3 pb-2 pt-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="truncate text-xs font-semibold uppercase tracking-wide text-slate-600" title={stage.label}>
+          <h2 className="truncate text-sm font-semibold text-[#1d2833]" title={stage.label}>
             {stage.label}
           </h2>
           <span className="flex shrink-0 items-center gap-1.5">
             <button type="button" onClick={onEdit} className="rounded px-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50" aria-label={`Edit stage ${stage.label}`}>
               Edit
             </button>
-            <span className="rounded-full bg-slate-200 px-2 text-xs font-medium text-slate-600">{deals.length}</span>
           </span>
         </div>
-        <p className="mt-0.5 text-xs text-slate-400">
-          {Math.round(stage.probability * 100)}% probability{revenueRange(low, high) ? ` · ${revenueRange(low, high)}` : ""}
+        <p className="mt-0.5 text-xs text-slate-500">
+          {deals.length} {deals.length === 1 ? "deal" : "deals"}
+          {revenueRange(low, high) ? <b className="ml-1 font-semibold text-[#2e9e5b]">{revenueRange(low, high)}</b> : null}
+          <span className="ml-1 text-slate-400">· {Math.round(stage.probability * 100)}%</span>
         </p>
       </header>
-      <div className="flex-1 space-y-2 overflow-y-auto p-2">
+      <div className="flex-1 space-y-2 overflow-y-auto bg-[#f6f8fa] p-2">
         {deals.map((d) => (
           <DraggableTile key={d.id} deal={d} selected={d.id === openId} onOpen={onOpen} />
         ))}
-        {deals.length === 0 && <p className="py-6 text-center text-xs text-slate-400">Drop deals here</p>}
+        {deals.length === 0 && <p className="py-8 text-center text-xs text-slate-500">No deals, drop one here</p>}
       </div>
     </section>
   );

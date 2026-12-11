@@ -6,28 +6,31 @@ import clsx from "clsx";
 import { useState } from "react";
 import { GlobalSearch } from "./global-search";
 import { useOutsideClose } from "./menu";
+import { Icon, type IconName } from "./nav-icons";
 
-type NavItem = { href: string; label: string; external?: boolean; children?: { href: string; label: string }[] };
+type NavItem = { href: string; label: string; icon: IconName; external?: boolean; children?: { href: string; label: string }[] };
 
 /** External links open in a new tab so the CRM stays open behind them. */
 const ext = (l: NavItem) => (l.external ? { target: "_blank", rel: "noopener noreferrer" } : {});
 
 const links: NavItem[] = [
-  { href: "/", label: "Dashboard" },
-  { href: "/inbox", label: "Inbox" },
-  { href: "/contacts", label: "Contacts" },
+  { href: "/", label: "Dashboard", icon: "home" },
+  { href: "/inbox", label: "Inbox", icon: "inbox" },
+  { href: "/contacts", label: "People", icon: "people" },
   {
     href: "/deals",
     label: "Deals",
+    icon: "deals",
     children: [
       { href: "/deals", label: "All deals" },
       { href: "/deals/won", label: "Won deals" },
     ],
   },
-  { href: "/tasks", label: "Tasks" },
+  { href: "/tasks", label: "Tasks", icon: "tasks" },
   {
     href: "/agreements",
     label: "Agreements",
+    icon: "note",
     children: [
       { href: "/agreements", label: "All agreements" },
       { href: "/agreements/templates", label: "Agreement templates" },
@@ -36,28 +39,33 @@ const links: NavItem[] = [
   {
     href: "/templates",
     label: "Templates",
+    icon: "mail",
     children: [
       { href: "/templates/email", label: "Emails" },
       { href: "/templates/sms", label: "Texts" },
       { href: "/templates/sequences", label: "Sequences" },
     ],
   },
-  { href: "/settings", label: "Settings" },
+  { href: "/settings", label: "Admin", icon: "gear" },
 ];
 
 const itemClass = (active: boolean) =>
-  clsx("flex items-center gap-1 whitespace-nowrap border-b-2 px-3 font-semibold", active ? "border-brand-pink text-white" : "border-transparent text-brand-sky/80 hover:text-white");
+  clsx(
+    "flex items-center gap-1.5 whitespace-nowrap border-b-[3px] px-3 font-medium transition-colors xl:px-2.5 2xl:px-3.5",
+    active ? "border-brand-pink bg-black/20 text-white" : "border-transparent text-white/70 hover:text-white",
+  );
 
 export function NavLinks() {
   const path = usePathname();
   return (
-    <nav className="flex h-full items-stretch gap-1 text-sm">
+    <nav className="no-native-scrollbar flex h-full min-w-0 items-stretch overflow-x-auto text-sm">
       {links.map((l) => {
         const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
         if (l.children) return <NavDropdown key={l.href} item={l} active={active} />;
         return (
-          <Link key={l.href} href={l.href} {...ext(l)} className={itemClass(active)}>
-            {l.label}
+          <Link key={l.href} href={l.href} {...ext(l)} className={itemClass(active)} title={l.label}>
+            <Icon name={l.icon} />
+            <span className="hidden xl:inline">{l.label}</span>
           </Link>
         );
       })}
@@ -70,8 +78,9 @@ function NavDropdown({ item, active }: { item: NavItem; active: boolean }) {
   const ref = useOutsideClose(open, () => setOpen(false));
   return (
     <div ref={ref} className="relative flex items-stretch">
-      <button type="button" onClick={() => setOpen((o) => !o)} className={itemClass(active)} aria-expanded={open}>
-        {item.label}
+      <button type="button" onClick={() => setOpen((o) => !o)} className={itemClass(active)} aria-expanded={open} title={item.label}>
+        <Icon name={item.icon} />
+        <span className="hidden xl:inline">{item.label}</span>
         <svg viewBox="0 0 10 6" className="size-2 fill-current" aria-hidden><path d="M0 0h10L5 6z" /></svg>
       </button>
       {open && (
@@ -125,12 +134,12 @@ export function MobileMenu({ signOut, email }: { signOut?: React.ReactNode; emai
             {links.map((l) =>
               l.children ? (
                 <div key={l.href} className="border-y border-white/10 bg-white/5 py-1">
-                  <div className="px-5 pb-1 pt-3 text-lg font-semibold">{l.label}</div>
+                  <div className="flex items-center gap-3 px-5 pb-1 pt-3 text-lg font-semibold"><Icon name={l.icon} className="size-5" />{l.label}</div>
                   {l.children.map((c) => (
                     <Link
                       key={c.href}
                       href={c.href}
-                      className={clsx("block px-8 py-2.5 text-base font-semibold", isActive(c.href) ? "text-brand-pink" : "text-brand-sky")}
+                      className={clsx("block py-2.5 pl-13 pr-8 text-base font-semibold", isActive(c.href) ? "text-brand-pink" : "text-brand-sky")}
                     >
                       {c.label}
                     </Link>
@@ -141,8 +150,9 @@ export function MobileMenu({ signOut, email }: { signOut?: React.ReactNode; emai
                   key={l.href}
                   href={l.href}
                   {...ext(l)}
-                  className={clsx("block px-5 py-3 text-lg font-semibold", isActive(l.href) ? "text-brand-pink" : "text-white")}
+                  className={clsx("flex items-center gap-3 px-5 py-3 text-lg font-semibold", isActive(l.href) ? "text-brand-pink" : "text-white")}
                 >
+                  <Icon name={l.icon} className="size-5" />
                   {l.label}
                 </Link>
               ),
