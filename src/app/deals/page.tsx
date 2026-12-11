@@ -1,41 +1,31 @@
-import { features } from "@brand";
 import Link from "next/link";
 import clsx from "clsx";
-import { Board, type BoardTile } from "@/components/board";
+import { Board } from "@/components/board";
 import { getBoardDeals, getStages, getUsers } from "@/lib/queries";
 import { loadSidePanel, UUID } from "@/lib/deal-side-panel-data";
 import { dealFiltersFrom, type DealSearch } from "@/lib/deal-filters";
 import { AutoFilter } from "@/components/auto-filter";
-import { PropertyFilterBar } from "@/components/property-filter-bar";
-import { daysSince, fullName, hubspotDate, money, relative } from "@/lib/format";
-import { DatePresetFilter } from "@/components/date-preset-filter";
+import { money } from "@/lib/format";
 import { HScroll } from "@/components/h-scroll";
-import { dealTypeLabel } from "@/lib/goals";
-import { lifetimeValue } from "@/lib/ltv";
-import { propertySummary, revenueRange } from "@/lib/property";
 import { LiveSearch } from "@/components/live-search";
+import { PIPELINES, pipelineKey } from "@/lib/pipelines";
+import { toBoardTiles } from "@/lib/board-tiles";
+import { Avatar } from "@/components/avatar";
 
 export const dynamic = "force-dynamic";
 
-export default async function DealsPage({ searchParams }: { searchParams: Promise<DealSearch> }) {
+export default async function DealsPage({ searchParams }: { searchParams: Promise<DealSearch & { p?: string }> }) {
   const sp = await searchParams;
   const view = sp.view === "list" ? "list" : "board";
   const showHidden = sp.all === "1";
-  const [stages, deals, users] = await Promise.all([
-    getStages(),
-    getBoardDeals(dealFiltersFrom(sp)),
-    getUsers(),
-  ]);
-  const panel = view === "board" && sp.deal && UUID.test(sp.deal) ? await loadSidePanel(sp.deal, stages, users) : null;
-  const tiles: BoardTile[] = deals.map((d) => ({
-    ...d,
-    stageEnteredAt: new Date(d.stageEnteredAt).toISOString(),
-    createdAt: new Date(d.createdAt).toISOString(),
-    lastContacted: d.lastContacted ? new Date(d.lastContacted).toISOString() : null,
-    nextTaskDue: d.nextTaskDue ? new Date(d.nextTaskDue).toISOString() : null,
-  }));
+  const pipeline = pipelineKey(sp.p);
+  const [allStages, deals, users] = await Promise.all([getStages(), getBoardDeals(dealFiltersFrom(sp)), getUsers()]);
+  const stages = allStages.filter((s) => s.pipeline === pipeline);
+  const stageIds = new Set(stages.map((s) => s.id));
+  const panel = view === "board" && sp.deal && UUID.test(sp.deal) ? await loadSidePanel(sp.deal, allStages, users) : null;
+  const tiles = toBoardTiles(deals.filter((d) => stageIds.has(d.stageId)));
   const hiddenCount = stages.filter((s) => s.hidden).length;
-  const href = (patch: Partial<DealSearch>) => {
+  const href = (patch: Partial<DealSearch & { p?: string }>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, deal: undefined, stage: undefined, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `/deals${p.size ? `?${p}` : ""}`;
   };
@@ -43,124 +33,88 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <h1 className="text-[22px] font-bold">Deals</h1>
-        <span className="text-sm text-slate-500">{deals.length} total</span>
-        <div className="ml-4 flex overflow-hidden rounded-md border border-slate-300 text-sm">
-          <Link href={href({ view: undefined })} className={clsx("px-3 py-1", view === "board" ? "bg-brand-navy text-white" : "bg-white")}>
-            Board
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-slate-200 bg-white px-4">
+        <nav className="flex items-center gap-6" aria-label="Pipelines">
+          {PIPELINES.map((p) => (
+            <Link key={p.key} href={href({ p: p.key === "buyers" ? undefined : p.key, all: undefined })} className={pipeline === p.key ? "subtab-on py-3" : "subtab py-3"}>
+              {p.label}
+            </Link>
+          ))}
+          <Link href={href({ stage: "new" })} scroll={false} className="text-slate-400 hover:text-slate-700" title="Add a stage" aria-label="Add a stage">
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" /></svg>
           </Link>
-          <Link href={href({ view: "list" })} className={clsx("px-3 py-1", view === "list" ? "bg-brand-navy text-white" : "bg-white")}>
-            List
-          </Link>
-        </div>
-        <form id="deal-filters" className="flex flex-wrap items-center gap-2" action="/deals">
+        </nav>
+        <form id="deal-filters" className="ml-auto flex flex-wrap items-center gap-2 py-2" action="/deals">
+          {sp.p && <input type="hidden" name="p" value={sp.p} />}
           {view === "list" && <input type="hidden" name="view" value="list" />}
           {showHidden && <input type="hidden" name="all" value="1" />}
-          {sp.won === "1" && <input type="hidden" name="won" value="1" />}
-          <select name="owner" defaultValue={sp.owner ?? ""} className="input w-40">
-            <option value="">All owners</option>
+          <LiveSearch defaultValue={sp.q ?? ""} placeholder="Search deals or people" className="input w-full sm:w-52" />
+          <select name="owner" defaultValue={sp.owner ?? ""} className="input w-36">
+            <option value="">Everyone</option>
             {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
+              <option key={u.id} value={u.id}>{u.name}</option>
             ))}
           </select>
-          <DatePresetFilter
-            form="deal-filters"
-            label="Create date"
-            name="created"
-            fromName="cfrom"
-            toName="cto"
-            value={sp.created}
-            from={sp.cfrom}
-            to={sp.cto}
-          />
-          <LiveSearch defaultValue={sp.q ?? ""} placeholder="Search deals, contacts or address" className="input w-full sm:w-52" />
         </form>
         <AutoFilter formId="deal-filters" />
-        {sp.created && (
-          <Link href={href({ created: undefined, cfrom: undefined, cto: undefined })} className="text-sm text-brand-700 hover:underline">
-            Clear date
-          </Link>
-        )}
-        {view === "board" && hiddenCount > 0 && (
-          <Link href={href({ all: showHidden ? undefined : "1" })} className="text-sm text-brand-700 hover:underline">
-            {showHidden ? "Hide closed stages" : `Show ${hiddenCount} closed stages`}
-          </Link>
-        )}
-        {view === "board" && (
-          <Link href={href({ stage: "new" })} scroll={false} className="btn-secondary ml-auto">
-            + Add stage
-          </Link>
-        )}
-        <Link href="/deals/new" className={view === "board" ? "btn-primary" : "btn-primary ml-auto"}>
-          Create deal
-        </Link>
+        <div className="flex items-center gap-2 py-2">
+          <Link href="/deals/won" className="btn-secondary">Deal reporting</Link>
+          <div className="flex overflow-hidden rounded-md border border-slate-300 text-sm">
+            <Link href={href({ view: undefined })} className={clsx("px-3 py-1", view === "board" ? "bg-brand-600 text-white" : "bg-white")}>Board</Link>
+            <Link href={href({ view: "list" })} className={clsx("px-3 py-1", view === "list" ? "bg-brand-600 text-white" : "bg-white")}>List</Link>
+          </div>
+          {stages[0] && <Link href={`/deals/new?stage=${stages[0].id}`} className="btn-primary">+ Deal</Link>}
+        </div>
       </div>
-
-      <PropertyFilterBar
-        sp={sp}
-        formId="deal-filters"
-        clearHref={href({ type: undefined, beds: undefined, baths: undefined, parking: undefined, furn: undefined, rmin: undefined, rmax: undefined, dtype: undefined })}
-      >
-        {sp.won === "1" && (
-          <Link href={href({ won: undefined })} className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100">
-            Won deals only ×
+      {view === "board" && hiddenCount > 0 && (
+        <div className="px-4 pt-2 text-right">
+          <Link href={href({ all: showHidden ? undefined : "1" })} className="text-xs text-brand-700 hover:underline">
+            {showHidden ? "Hide closed stages" : `Show ${hiddenCount} hidden stage${hiddenCount === 1 ? "" : "s"}`}
           </Link>
-        )}
-      </PropertyFilterBar>
+        </div>
+      )}
 
       {view === "board" ? (
-        <Board stages={stages} deals={tiles} showHidden={showHidden} panel={panel} />
+        <div className="pt-3">
+          <Board stages={stages} deals={tiles} showHidden={showHidden} panel={panel} pipeline={pipeline} />
+        </div>
       ) : (
-        <div className="px-4 pb-6">
+        <div className="p-4">
           <div className="card">
             <HScroll>
-            <table className="w-full min-w-[1200px] text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Deal</th>
-                  <th className="px-3 py-2">Contact</th>
-                  <th className="px-3 py-2">Stage</th>
-                  <th className="px-3 py-2">Deal type</th>
-                  <th className="px-3 py-2">Created</th>
-                  <th className="px-3 py-2">Days in stage</th>
-                  <th className="px-3 py-2">Last contact</th>
-                  <th className="px-3 py-2">Projected revenue</th>
-                  <th className="px-3 py-2">Lifetime value</th>
-                  <th className="px-3 py-2">{features.propertyFields ? "Property" : "Address"}</th>
-                  <th className="px-3 py-2">Address</th>
-                  <th className="px-3 py-2">Owner</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {tiles.map((d) => (
-                  <tr key={d.id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2">
-                      <Link href={`/deals/${d.id}`} className="font-medium text-brand-700 hover:underline">
-                        {d.name}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2">
-                      {d.contactFirst || d.contactLast || d.contactEmail
-                        ? fullName({ firstName: d.contactFirst, lastName: d.contactLast, email: d.contactEmail })
-                        : "—"}
-                    </td>
-                    <td className="px-3 py-2">{stageLabel.get(d.stageId)}</td>
-                    <td className="px-3 py-2">{dealTypeLabel(d.dealType) ?? "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-2" suppressHydrationWarning>{hubspotDate(d.createdAt)}</td>
-                    <td className="px-3 py-2">{daysSince(d.stageEnteredAt)}</td>
-                    <td className="px-3 py-2">{relative(d.lastContacted)}</td>
-                    <td className="px-3 py-2">{revenueRange(d.revenueMin, d.revenueMax) ?? "—"}</td>
-                    <td className="px-3 py-2">{money(lifetimeValue(d.revenueMin, d.revenueMax)) ?? "—"}</td>
-                    <td className="px-3 py-2">{(features.propertyFields ? propertySummary(d) : d.address) || "—"}</td>
-                    <td className="max-w-56 truncate px-3 py-2" title={d.address ?? undefined}>{d.address ?? "—"}</td>
-                    <td className="px-3 py-2">{d.ownerName ?? "—"}</td>
+              <table className="w-full min-w-[900px] text-sm">
+                <thead className="border-b border-slate-200 text-left text-xs text-slate-500">
+                  <tr className="[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-semibold">
+                    <th>Deal</th>
+                    <th>People</th>
+                    <th>Stage</th>
+                    <th>Price</th>
+                    <th>Commission</th>
+                    <th>Close date</th>
+                    <th>Team</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {tiles.map((d) => (
+                    <tr key={d.id} className="hover:bg-slate-50 [&>td]:px-3 [&>td]:py-2">
+                      <td>
+                        <Link href={`/deals/${d.id}`} className="font-medium text-brand-700 hover:underline">{d.name}</Link>
+                      </td>
+                      <td>
+                        <span className="flex gap-1">{(d.people ?? []).map((p, i) => <Avatar key={i} name={p.name} src={p.src} size={24} />)}</span>
+                      </td>
+                      <td>{stageLabel.get(d.stageId)}</td>
+                      <td className="text-[#2e9e5b]">{money(d.price) ?? "—"}</td>
+                      <td>{money(d.revenueMax ?? d.revenueMin) ?? "—"}</td>
+                      <td className="whitespace-nowrap">{d.closeDate ? new Date(d.closeDate).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "—"}</td>
+                      <td>{d.owner?.name ?? "—"}</td>
+                    </tr>
+                  ))}
+                  {tiles.length === 0 && (
+                    <tr><td colSpan={7} className="py-10 text-center text-slate-500">No deals here yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
             </HScroll>
           </div>
         </div>

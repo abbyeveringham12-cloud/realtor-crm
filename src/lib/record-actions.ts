@@ -45,13 +45,23 @@ const CONTACT_FIELDS = [
   "bedrooms",
   "rentalInterest",
   "currentlyRenting",
+  "price",
+  "timeframe",
+  "financing",
+  "background",
+  "occupation",
+  "birthday",
+  "kidsNames",
+  "pets",
+  "referredBy",
+  "referredDeals",
 ] as const;
 export type ContactField = (typeof CONTACT_FIELDS)[number];
 
 export async function saveContactField(contactId: string, field: ContactField, raw: string | null): Promise<SaveResult> {
   await requireUser();
   if (!CONTACT_FIELDS.includes(field)) return { ok: false, error: "That field can't be edited here." };
-  let value = clean(raw, field === "message" ? 4000 : 200);
+  let value = clean(raw, field === "message" || field === "background" || field === "financing" ? 4000 : 200);
   const patch: Record<string, unknown> = { updatedAt: new Date() };
   if (field === "email" && value) {
     value = value.toLowerCase();
@@ -94,7 +104,17 @@ const DEAL_FIELDS = {
   guestCount: z.coerce.number().int().min(1).max(16).nullable(),
   nextStep: z.string().nullable(),
   description: z.string().nullable(),
+  price: z.string().regex(/^\d+(\.\d+)?$/, "Enter a number, like 450000.").nullable(),
+  commission: z.string().regex(/^\d+(\.\d+)?$/, "Enter a number, like 9500.").nullable(),
+  earnestMoneyDue: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.").nullable(),
+  mutualAcceptance: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.").nullable(),
+  dueDiligence: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.").nullable(),
+  finalWalkthrough: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.").nullable(),
+  possession: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.").nullable(),
+  agentSplit: z.string().nullable(),
+  teamSplit: z.string().nullable(),
 } as const;
+const DATE_FIELDS = new Set<string>(["closeDate", "earnestMoneyDue", "mutualAcceptance", "dueDiligence", "finalWalkthrough", "possession"]);
 export type DealField = keyof typeof DEAL_FIELDS;
 
 export async function saveDealField(dealId: string, field: DealField, raw: string | null): Promise<SaveResult> {
@@ -102,7 +122,7 @@ export async function saveDealField(dealId: string, field: DealField, raw: strin
   const fieldSchema = DEAL_FIELDS[field];
   if (!fieldSchema) return { ok: false, error: "That field can't be edited here." };
   let value = clean(raw, field === "description" ? 4000 : 300);
-  if (field === "revenueMin" || field === "revenueMax") value = value ? value.replace(/[$,\s]/g, "") : null;
+  if (field === "revenueMin" || field === "revenueMax" || field === "price" || field === "commission") value = value ? value.replace(/[$,\s]/g, "") : null;
   if (field === "name" && !value) return { ok: false, error: "A deal needs a name." };
   if (field === "stageId" && !value) return { ok: false, error: "Pick a stage." };
   const parsed = fieldSchema.safeParse(value);
@@ -116,8 +136,10 @@ export async function saveDealField(dealId: string, field: DealField, raw: strin
   } else {
     let dbValue: unknown = parsed.data;
     if (field === "parking") dbValue = value === null ? null : value === "yes";
-    if (field === "closeDate") dbValue = value ? new Date(`${value}T12:00:00`) : null;
-    await db.update(deals).set({ [field]: dbValue, updatedAt: new Date() }).where(eq(deals.id, dealId));
+    if (DATE_FIELDS.has(field)) dbValue = value ? new Date(`${value}T12:00:00`) : null;
+    // Commission is the deal's revenue figure (dashboard, goals and lifetime value read it from there).
+    const set = field === "commission" ? { revenueMin: value, revenueMax: value } : { [field]: dbValue };
+    await db.update(deals).set({ ...set, updatedAt: new Date() }).where(eq(deals.id, dealId));
   }
   revalidatePath(`/deals/${dealId}`);
   revalidatePath("/deals");

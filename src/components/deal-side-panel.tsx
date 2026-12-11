@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import type { Deal } from "@/db/schema";
 import { updateDeal } from "@/lib/actions";
 import { money } from "@/lib/format";
-import { lifetimeValue } from "@/lib/ltv";
 import { revenueRange } from "@/lib/property";
 import { DealFields } from "./deal-form";
 import type { RecordContext } from "./record-context";
@@ -14,7 +13,7 @@ import { Timeline, type TimelineItem } from "./timeline";
 export type DealSidePanelData = {
   deal: Deal;
   stageLabel: string;
-  stages: { id: string; label: string }[];
+  stages: { id: string; label: string; pipeline?: string }[];
   users: { id: string; name: string }[];
   contacts: { id: string; label: string }[];
   items: TimelineItem[];
@@ -105,7 +104,6 @@ function PanelBody({ data }: { data: DealSidePanelData }) {
     el instanceof HTMLSelectElement || (el instanceof HTMLInputElement && (el.type === "date" || el.type === "checkbox"));
 
   const revenue = revenueRange(deal.revenueMin, deal.revenueMax);
-  const ltv = lifetimeValue(deal.revenueMin, deal.revenueMax);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -119,10 +117,10 @@ function PanelBody({ data }: { data: DealSidePanelData }) {
               {deal.name}
             </Link>
             <dl className="mt-1 space-y-0.5 text-sm text-slate-600">
-              <div><dt className="inline text-slate-500">Projected revenue: </dt><dd className="inline">{revenue ?? "—"}</dd></div>
-              <div><dt className="inline text-slate-500">Lifetime value: </dt><dd className="inline">{ltv !== null ? money(ltv) : "—"}</dd></div>
-              <div><dt className="inline text-slate-500">Close date: </dt><dd className="inline">{deal.closeDate ? new Date(deal.closeDate).toLocaleDateString("en-US", { timeZone: "UTC" }) : "—"}</dd></div>
               <div><dt className="inline text-slate-500">Stage: </dt><dd className="inline">{data.stageLabel}</dd></div>
+              <div><dt className="inline text-slate-500">Price: </dt><dd className="inline font-semibold text-[#2e9e5b]">{money(deal.price) ?? "—"}</dd></div>
+              <div><dt className="inline text-slate-500">Commission: </dt><dd className="inline">{revenue ?? "—"}</dd></div>
+              <div><dt className="inline text-slate-500">Close date: </dt><dd className="inline">{deal.closeDate ? new Date(deal.closeDate).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" }) : "—"}</dd></div>
             </dl>
           </div>
         </header>
@@ -130,7 +128,7 @@ function PanelBody({ data }: { data: DealSidePanelData }) {
         <Timeline items={data.items} ctx={data.ctx} compact>
           <section className="border-t border-slate-200 pt-4">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold">About this deal</h2>
+              <h2 className="text-sm font-semibold">Deal details</h2>
               <span className="text-xs" aria-live="polite">
                 {state === "saving" && <span className="text-slate-500">Saving…</span>}
                 {state === "saved" && <span className="text-emerald-600">✓ Saved</span>}

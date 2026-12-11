@@ -26,6 +26,7 @@ import { isAdminEmail } from "@/auth.config";
 import { type BookingSettings, bookingLinksOf, parseBlockedEmails, slugify, WEEKDAYS } from "@/lib/booking-settings";
 import { bookingSlugTaken } from "@/lib/booking";
 import { addWelcomeTaskIfWon } from "@/lib/won-task";
+import { dealTypeForPipeline, pipelineKey } from "@/lib/pipelines";
 import { REPEAT, setTaskDone } from "@/lib/task-repeat";
 
 const { deals, contacts, activities, stageHistory } = schema;
@@ -54,7 +55,11 @@ export async function moveDeal(dealId: string, stageId: string, sortOrder: numbe
         .set({ exitedAt: now })
         .where(and(eq(stageHistory.dealId, dealId), isNull(stageHistory.exitedAt)));
       await tx.insert(stageHistory).values({ dealId, stageId, enteredAt: now });
-      await tx.update(deals).set({ stageId, sortOrder, stageEnteredAt: now, updatedAt: now }).where(eq(deals.id, dealId));
+      const [to] = await tx.select({ pipeline: schema.stages.pipeline }).from(schema.stages).where(eq(schema.stages.id, stageId));
+      await tx
+        .update(deals)
+        .set({ stageId, sortOrder, stageEnteredAt: now, updatedAt: now, dealType: dealTypeForPipeline(to?.pipeline) ?? deal.dealType })
+        .where(eq(deals.id, dealId));
       await addWelcomeTaskIfWon(tx, deal, stageId, user.id);
     } else {
       await tx.update(deals).set({ sortOrder, updatedAt: now }).where(eq(deals.id, dealId));
@@ -65,68 +70,85 @@ export async function moveDeal(dealId: string, stageId: string, sortOrder: numbe
   revalidatePath("/tasks");
 }
 
+const money = z.string().regex(/^\d+(\.\d+)?$/, "Enter a number, like 450000.").nullable();
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
 const dealSchema = z.object({
   name: z.string().min(1, "Deal name is required"),
   stageId: z.uuid(),
   contactId: z.uuid().nullable(),
   ownerId: z.uuid().nullable(),
-  revenueMin: z.string().nullable(),
-  revenueMax: z.string().nullable(),
-  propertyType: z.enum(["sfh", "duplex", "condo", "townhome", "acreage", "basement_suite"]).nullable(),
-  bedrooms: z.number().int().min(1).max(10).nullable(),
-  bathrooms: z.number().int().min(1).max(10).nullable(),
-  parking: z.boolean().nullable(),
+  price: money,
+  commission: money,
+  closeDate: ymd,
+  earnestMoneyDue: ymd,
+  mutualAcceptance: ymd,
+  dueDiligence: ymd,
+  finalWalkthrough: ymd,
+  possession: ymd,
+  agentSplit: z.string().nullable(),
+  teamSplit: z.string().nullable(),
   address: z.string().nullable(),
-  furnishing: z.enum(["furnished", "unfurnished", "partly"]).nullable(),
-  guestCount: z.number().int().min(1).max(16).nullable(),
-  dealType: z.enum(["inbound", "outbound"]).nullable(),
-  closeDate: z.string().nullable(),
-  nextStep: z.string().nullable(),
   description: z.string().nullable(),
 });
 
-const toInt = (v: FormDataEntryValue | null) => {
+const moneyIn = (v: FormDataEntryValue | null) => {
   const s = blankToNull(v);
-  return s === null ? null : Number(s);
+  return s ? s.replace(/[$,\s]/g, "") : null;
 };
+const at = (v: string | null) => (v ? new Date(`${v}T12:00:00`) : null);
 
-function parseDeal(form: FormData) {
-  const parking = blankToNull(form.get("parking"));
-  let revenueMin = blankToNull(form.get("revenueMin"));
-  let revenueMax = blankToNull(form.get("revenueMax"));
-  // Keep the range the right way round if the two were entered backwards.
-  if (revenueMin && revenueMax && Number(revenueMin) > Number(revenueMax)) [revenueMin, revenueMax] = [revenueMax, revenueMin];
-  return dealSchema.parse({
-    name: blankToNull(form.get("name")) ?? "",
+/** Deal form fields → database columns. Commission is stored as the deal's revenue (both ends of the range). */
+async function parseDeal(form: FormData) {
+  const d = dealSchema.parse({
+    name: blankToNull(form.get("name")) ?? blankToNull(form.get("address")) ?? "",
     stageId: form.get("stageId"),
     contactId: blankToNull(form.get("contactId")),
     ownerId: blankToNull(form.get("ownerId")),
-    revenueMin,
-    revenueMax,
-    propertyType: blankToNull(form.get("propertyType")),
-    bedrooms: toInt(form.get("bedrooms")),
-    bathrooms: toInt(form.get("bathrooms")),
-    parking: parking === null ? null : parking === "yes",
-    address: blankToNull(form.get("address")),
-    furnishing: blankToNull(form.get("furnishing")),
-    guestCount: toInt(form.get("guestCount")),
-    dealType: blankToNull(form.get("dealType")),
+    price: moneyIn(form.get("price")),
+    commission: moneyIn(form.get("commission")),
     closeDate: blankToNull(form.get("closeDate")),
-    nextStep: blankToNull(form.get("nextStep")),
+    earnestMoneyDue: blankToNull(form.get("earnestMoneyDue")),
+    mutualAcceptance: blankToNull(form.get("mutualAcceptance")),
+    dueDiligence: blankToNull(form.get("dueDiligence")),
+    finalWalkthrough: blankToNull(form.get("finalWalkthrough")),
+    possession: blankToNull(form.get("possession")),
+    agentSplit: blankToNull(form.get("agentSplit")),
+    teamSplit: blankToNull(form.get("teamSplit")),
+    address: blankToNull(form.get("address")),
     description: blankToNull(form.get("description")),
   });
+  const [stage] = await db.select({ pipeline: schema.stages.pipeline }).from(schema.stages).where(eq(schema.stages.id, d.stageId));
+  return {
+    name: d.name,
+    stageId: d.stageId,
+    contactId: d.contactId,
+    ownerId: d.ownerId,
+    price: d.price,
+    revenueMin: d.commission,
+    revenueMax: d.commission,
+    closeDate: at(d.closeDate),
+    earnestMoneyDue: at(d.earnestMoneyDue),
+    mutualAcceptance: at(d.mutualAcceptance),
+    dueDiligence: at(d.dueDiligence),
+    finalWalkthrough: at(d.finalWalkthrough),
+    possession: at(d.possession),
+    agentSplit: d.agentSplit,
+    teamSplit: d.teamSplit,
+    address: d.address,
+    description: d.description,
+    dealType: dealTypeForPipeline(stage?.pipeline),
+  };
 }
 
 export async function createDeal(form: FormData) {
   const user = await requireUser();
-  const data = parseDeal(form);
+  const data = await parseDeal(form);
   const now = new Date();
   const [deal] = await db
     .insert(deals)
     .values({
       ...data,
       ownerId: data.ownerId ?? user.id,
-      closeDate: data.closeDate ? new Date(data.closeDate) : null,
       stageEnteredAt: now,
       sortOrder: -now.getTime() / 1000, // newest on top
     })
@@ -140,7 +162,7 @@ export async function createDeal(form: FormData) {
 
 export async function updateDeal(dealId: string, form: FormData) {
   await requireUser();
-  const data = parseDeal(form);
+  const data = await parseDeal(form);
   const [existing] = await db.select().from(deals).where(eq(deals.id, dealId));
   if (!existing) throw new Error("Deal not found");
   if (existing.stageId !== data.stageId) {
@@ -148,7 +170,7 @@ export async function updateDeal(dealId: string, form: FormData) {
   }
   await db
     .update(deals)
-    .set({ ...data, closeDate: data.closeDate ? new Date(data.closeDate) : null, updatedAt: new Date() })
+    .set({ ...data, updatedAt: new Date() })
     .where(eq(deals.id, dealId));
   revalidatePath(`/deals/${dealId}`);
   revalidatePath("/deals");
@@ -1109,6 +1131,8 @@ const stageSchema = z.object({
   probability: z.number().min(0).max(100),
   kind: z.enum(["open", "won", "lost"]),
   hidden: z.boolean(),
+  /** Board tab the stage belongs to (new stages only). */
+  pipeline: z.string().optional(),
   /** New stages only: put it right after this stage (null = at the end). */
   afterId: z.uuid().nullable().optional(),
 });
@@ -1120,8 +1144,11 @@ export async function saveStage(input: z.input<typeof stageSchema>): Promise<{ o
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the stage details." };
   const s = parsed.data;
   const { stages } = schema;
+  const pipeline = s.id
+    ? ((await db.select({ p: stages.pipeline }).from(stages).where(eq(stages.id, s.id)))[0]?.p ?? "buyers")
+    : pipelineKey(s.pipeline);
   const dupe = await db.query.stages.findFirst({
-    where: and(sql`lower(${stages.label}) = ${s.label.toLowerCase()}`, s.id ? sql`${stages.id} <> ${s.id}` : undefined),
+    where: and(sql`lower(${stages.label}) = ${s.label.toLowerCase()}`, eq(stages.pipeline, pipeline), s.id ? sql`${stages.id} <> ${s.id}` : undefined),
   });
   if (dupe) return { ok: false, error: "There's already a stage with that name." };
   const fields = { label: s.label, probability: s.probability / 100, kind: s.kind, hidden: s.hidden };
@@ -1134,7 +1161,7 @@ export async function saveStage(input: z.input<typeof stageSchema>): Promise<{ o
       const after = s.afterId ? all.find((x) => x.id === s.afterId) : undefined;
       const position = after ? after.position + 1 : (all.at(-1)?.position ?? -1) + 1;
       if (after) await tx.update(stages).set({ position: sql`${stages.position} + 1` }).where(sql`${stages.position} >= ${position}`);
-      const [row] = await tx.insert(stages).values({ ...fields, position }).returning({ id: stages.id });
+      const [row] = await tx.insert(stages).values({ ...fields, position, pipeline }).returning({ id: stages.id });
       return row!.id;
     });
   }
@@ -1158,7 +1185,9 @@ export async function deleteStage(stageId: string, moveToId: string | null): Pro
   if (count > 0 && !moveToId) return { ok: false, error: `Pick a stage to move its ${count} deal${count === 1 ? "" : "s"} to.` };
   if (moveToId === stageId) return { ok: false, error: "Pick a different stage to move the deals to." };
   const total = await db.select({ id: stages.id }).from(stages);
-  if (total.length <= 1) return { ok: false, error: "The pipeline needs at least one stage." };
+  const [own] = await db.select({ p: stages.pipeline }).from(stages).where(eq(stages.id, stageId));
+  if (total.length <= 1 || (await db.select({ id: stages.id }).from(stages).where(eq(stages.pipeline, own?.p ?? "buyers"))).length <= 1)
+    return { ok: false, error: "The pipeline needs at least one stage." };
   await db.transaction(async (tx) => {
     if (moveToId) {
       const now = new Date();

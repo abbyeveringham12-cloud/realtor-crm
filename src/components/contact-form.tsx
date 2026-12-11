@@ -13,7 +13,8 @@ export const LIFECYCLE_LABELS: Record<string, string> = {
   evangelist: "Evangelist",
   other: "Other",
 };
-export const LEAD_STATUSES = ["NEW", "OPEN", "IN_PROGRESS", "OPEN_DEAL", "UNQUALIFIED", "ATTEMPTED_TO_CONTACT", "CONNECTED", "BAD_TIMING", "reservation contact"];
+/** Person stages (the "Stage" on a profile). */
+export const LEAD_STATUSES = ["Lead", "Hot prospect", "Nurture", "Active client", "Pending", "Closed", "Past client", "Sphere", "Trash"];
 
 /** Starting "Lead source" choices (brand.config.ts). */
 export const LEAD_SOURCES = leadSources;
@@ -40,17 +41,10 @@ export function ContactFields({ contact: c, leadSources = LEAD_SOURCES }: { cont
       {text("email", "Email", c, "email")}
       {text("phone", "Phone", c, "tel")}
       <div className="grid grid-cols-2 gap-3">
+        <input type="hidden" name="lifecycleStage" value={c?.lifecycleStage ?? "lead"} />
         <div>
-          <label className="label" htmlFor="lifecycleStage">Lifecycle stage</label>
-          <select id="lifecycleStage" name="lifecycleStage" defaultValue={c?.lifecycleStage ?? "lead"} className="input">
-            {LIFECYCLE_STAGES.map((s) => (
-              <option key={s} value={s}>{LIFECYCLE_LABELS[s]}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="leadStatus">Lead status</label>
-          <select id="leadStatus" name="leadStatus" defaultValue={c?.leadStatus ?? ""} className="input">
+          <label className="label" htmlFor="leadStatus">Stage</label>
+          <select id="leadStatus" name="leadStatus" defaultValue={c?.leadStatus ?? "Lead"} className="input">
             <option value="">—</option>
             {LEAD_STATUSES.map((s) => (
               <option key={s} value={s}>{leadStatusLabel(s)}</option>

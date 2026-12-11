@@ -50,6 +50,8 @@ export const users = pgTable("users", {
   timeZone: text("time_zone"),
   /** Profile photo as a small square JPEG data: URL (see lib/square-photo), served at /api/profile/photo/<id>. */
   photoData: text("photo_data"),
+  /** Google account picture, saved at Google sign-in; shown when no photo was uploaded. */
+  googlePhotoUrl: text("google_photo_url"),
   /** scrypt hash for email-and-password sign-in (lib/password). Null = Google sign-in only. */
   passwordHash: text("password_hash"),
   /** SHA-256 of the emailed reset link's token, and when it stops working. */
@@ -72,6 +74,8 @@ export const stages = pgTable("stages", {
   /** Hidden stages are still valid but collapsed off the board by default. */
   hidden: boolean("hidden").notNull().default(false),
   hubspotStageId: text("hubspot_stage_id").unique(),
+  /** Which board tab the stage belongs to: buyers, sellers or ndas (see lib/pipelines). */
+  pipeline: text("pipeline").notNull().default("buyers"),
 });
 
 export const contacts = pgTable(
@@ -102,6 +106,18 @@ export const contacts = pgTable(
     bedrooms: text("bedrooms"),
     /** Groups this contact belongs to (see lib/groups and brand.config.ts). */
     groups: text("groups").array().notNull().default(sql`'{}'::text[]`),
+    // Profile details (left column on the person page)
+    price: text("price"),
+    timeframe: text("timeframe"),
+    financing: text("financing"),
+    background: text("background"),
+    occupation: text("occupation"),
+    /** yyyy-mm-dd */
+    birthday: text("birthday"),
+    kidsNames: text("kids_names"),
+    pets: text("pets"),
+    referredBy: text("referred_by"),
+    referredDeals: text("referred_deals"),
     ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
     hubspotId: text("hubspot_id").unique(),
     /** The matching contact in Quo, so a name shows up when texting from Quo (see lib/quo-contacts). */
@@ -148,6 +164,15 @@ export const deals = pgTable(
     guestCount: smallint("guest_count"),
     dealType: dealType("deal_type"),
     closeDate: timestamp("close_date", { withTimezone: true }),
+    /** Sale or purchase price. Commission lives in revenueMin/revenueMax (same figure in both). */
+    price: numeric("price", { precision: 14, scale: 2 }),
+    earnestMoneyDue: timestamp("earnest_money_due", { withTimezone: true }),
+    mutualAcceptance: timestamp("mutual_acceptance", { withTimezone: true }),
+    dueDiligence: timestamp("due_diligence", { withTimezone: true }),
+    finalWalkthrough: timestamp("final_walkthrough", { withTimezone: true }),
+    possession: timestamp("possession", { withTimezone: true }),
+    agentSplit: text("agent_split"),
+    teamSplit: text("team_split"),
     nextStep: text("next_step"),
     description: text("description"),
     stageEnteredAt: timestamp("stage_entered_at", { withTimezone: true }).notNull().defaultNow(),

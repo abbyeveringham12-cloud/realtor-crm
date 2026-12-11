@@ -35,6 +35,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signIn({ user }) {
       const email = user.email?.toLowerCase();
       if (!email) return false;
+      // Keep their Google picture for avatars (used when no photo was uploaded in Settings > Profile).
+      if (user.image?.startsWith("https://")) {
+        await db
+          .update(schema.users)
+          .set({ googlePhotoUrl: user.image })
+          .where(sql`lower(${schema.users.email}) = ${email}`)
+          .catch(() => {});
+      }
       if (isAdminEmail(email)) return true;
       const [invited] = await db.select({ id: schema.users.id }).from(schema.users).where(sql`lower(${schema.users.email}) = ${email}`).limit(1);
       return !!invited;

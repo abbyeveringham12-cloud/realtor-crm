@@ -100,6 +100,18 @@ export async function getBoardDeals(filters: DealFilters = {}) {
       contactEmail: contacts.email,
       lastContacted,
       nextTaskDue,
+      price: deals.price,
+      closeDate: deals.closeDate,
+      ownerId: deals.ownerId,
+      ownerHasPhoto: sql<boolean>`(${users.photoData} is not null)`,
+      ownerGooglePhoto: users.googlePhotoUrl,
+      ownerUpdatedAt: users.updatedAt,
+      /** Other people on the deal (deal_contacts), for the card's avatars. */
+      extraPeople: sql<{ firstName: string | null; lastName: string | null; email: string | null }[] | null>`(
+        select json_agg(json_build_object('firstName', c.first_name, 'lastName', c.last_name, 'email', c.email) order by dc.created_at)
+        from deal_contacts dc join contacts c on c.id = dc.contact_id
+        where dc.deal_id = ${deals.id} and dc.contact_id is distinct from ${deals.contactId}
+      )`,
     })
     .from(deals)
     .leftJoin(contacts, eq(deals.contactId, contacts.id))

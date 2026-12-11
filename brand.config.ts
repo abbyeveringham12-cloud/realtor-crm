@@ -68,21 +68,35 @@ export const terms = {
 };
 
 /**
- * Pipeline stages created by `npm run db:seed`. You can rename, reorder and add stages later in the
+ * Pipeline stages created by `npm run db:seed`, one list per board tab (pipeline: buyers, sellers, ndas). You can rename, reorder and add stages later in the
  * app. kind: "open" (in progress), "won" or "lost". probability: 0 to 1, used for weighted value.
  * Hidden stages are tucked away on the board until "Show closed stages" is ticked.
  */
 export const pipeline = [
-  { key: "new", label: "New lead", probability: 0.05, kind: "open", hidden: false },
-  { key: "preapproval", label: "Pre-approval", probability: 0.15, kind: "open", hidden: false },
-  { key: "consult", label: "Consult booked", probability: 0.25, kind: "open", hidden: false },
-  { key: "showings", label: "Showings / Listed", probability: 0.4, kind: "open", hidden: false },
-  { key: "offer", label: "Offer made", probability: 0.6, kind: "open", hidden: false },
-  { key: "conditional", label: "Conditional", probability: 0.75, kind: "open", hidden: false },
-  { key: "firm", label: "Firm / Pending", probability: 0.95, kind: "open", hidden: false },
-  { key: "closed", label: "Closed", probability: 1.0, kind: "won", hidden: false },
-  { key: "inactive", label: "Inactive", probability: 0, kind: "lost", hidden: true },
-  { key: "lost", label: "Lost", probability: 0, kind: "lost", hidden: true },
+  // Buyers tab
+  { key: "new", label: "New lead", probability: 0.05, kind: "open", hidden: false, pipeline: "buyers" },
+  { key: "preapproval", label: "Pre-approval", probability: 0.15, kind: "open", hidden: false, pipeline: "buyers" },
+  { key: "consult", label: "Consult booked", probability: 0.25, kind: "open", hidden: false, pipeline: "buyers" },
+  { key: "showings", label: "Showings", probability: 0.4, kind: "open", hidden: false, pipeline: "buyers" },
+  { key: "offer", label: "Offer made", probability: 0.6, kind: "open", hidden: false, pipeline: "buyers" },
+  { key: "conditional", label: "Conditional", probability: 0.75, kind: "open", hidden: false, pipeline: "buyers" },
+  { key: "firm", label: "Firm / Pending", probability: 0.95, kind: "open", hidden: false, pipeline: "buyers" },
+  { key: "closed", label: "Closed", probability: 1.0, kind: "won", hidden: false, pipeline: "buyers" },
+  { key: "inactive", label: "Inactive", probability: 0, kind: "lost", hidden: true, pipeline: "buyers" },
+  { key: "lost", label: "Lost", probability: 0, kind: "lost", hidden: true, pipeline: "buyers" },
+  // Sellers tab
+  { key: "s-appt", label: "Listing appointment", probability: 0.2, kind: "open", hidden: false, pipeline: "sellers" },
+  { key: "s-signed", label: "Signed listing", probability: 0.4, kind: "open", hidden: false, pipeline: "sellers" },
+  { key: "s-listed", label: "Listed", probability: 0.5, kind: "open", hidden: false, pipeline: "sellers" },
+  { key: "s-conditional", label: "Conditional", probability: 0.75, kind: "open", hidden: false, pipeline: "sellers" },
+  { key: "s-pending", label: "Pending", probability: 0.95, kind: "open", hidden: false, pipeline: "sellers" },
+  { key: "s-closed", label: "Closed", probability: 1.0, kind: "won", hidden: false, pipeline: "sellers" },
+  { key: "s-expired", label: "Expired", probability: 0, kind: "lost", hidden: true, pipeline: "sellers" },
+  // NDAs tab
+  { key: "n-sent", label: "NDA sent", probability: 0.3, kind: "open", hidden: false, pipeline: "ndas" },
+  { key: "n-signed", label: "NDA signed", probability: 0.6, kind: "open", hidden: false, pipeline: "ndas" },
+  { key: "n-closed", label: "Closed", probability: 1.0, kind: "won", hidden: false, pipeline: "ndas" },
+  { key: "n-inactive", label: "Inactive", probability: 0, kind: "lost", hidden: true, pipeline: "ndas" },
 ] as const;
 
 /**
@@ -95,7 +109,7 @@ export const automationStages = {
   /** When an agreement is sent for signature. */
   agreementSent: "Consult booked",
   /** When everyone has signed an agreement. */
-  agreementSigned: "Showings / Listed",
+  agreementSigned: "Showings",
 };
 
 /**
@@ -103,9 +117,9 @@ export const automationStages = {
  * (matched by stage label). Stages not listed count 0.
  */
 export const valueTiers = [
-  { weight: 0.1, stages: ["New lead", "Pre-approval", "Consult booked", "Showings / Listed"] },
-  { weight: 0.6, stages: ["Offer made", "Conditional"] },
-  { weight: 1, stages: ["Firm / Pending", "Closed"] },
+  { weight: 0.1, stages: ["New lead", "Pre-approval", "Consult booked", "Showings", "Listing appointment", "Signed listing", "Listed"] },
+  { weight: 0.6, stages: ["Offer made", "Conditional", "NDA sent", "NDA signed"] },
+  { weight: 1, stages: ["Firm / Pending", "Pending", "Closed"] },
 ];
 
 /**
@@ -151,5 +165,5 @@ export const growthGoal = {
 /** Turn optional features on or off. */
 export const features = {
   /** Real-estate fields on deals: property type, bedrooms, bathrooms, guests, parking, furnishing. */
-  propertyFields: true,
+  propertyFields: false,
 };

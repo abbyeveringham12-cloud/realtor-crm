@@ -19,10 +19,10 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore, useTransi
 import { DealSidePanel, type DealSidePanelData } from "./deal-side-panel";
 import { StagePanel } from "./stage-panel";
 import { moveDeal } from "@/lib/actions";
-import { daysSince, fullName, initials, relative } from "@/lib/format";
-import { propertySummary, revenueRange } from "@/lib/property";
+import { money } from "@/lib/format";
+import { Avatar } from "./avatar";
 
-export type BoardStage = { id: string; label: string; probability: number; kind: "open" | "won" | "lost"; hidden: boolean };
+export type BoardStage = { id: string; label: string; probability: number; kind: "open" | "won" | "lost"; hidden: boolean; pipeline?: string };
 export type BoardTile = {
   id: string;
   name: string;
@@ -43,6 +43,12 @@ export type BoardTile = {
   contactEmail: string | null;
   lastContacted: string | null;
   nextTaskDue: string | null;
+  price?: string | null;
+  closeDate?: string | null;
+  /** People on the deal (main contact first), with a photo when one is known. */
+  people?: { name: string; src: string | null }[];
+  /** Team member who owns it. */
+  owner?: { name: string; src: string | null } | null;
 };
 
 export function Board({
@@ -50,10 +56,13 @@ export function Board({
   deals: initial,
   showHidden,
   panel,
+  pipeline = "buyers",
 }: {
   stages: BoardStage[];
   deals: BoardTile[];
   showHidden: boolean;
+  /** Board tab being shown; new stages go into it. */
+  pipeline?: string;
   /** The deal opened in the side panel (from ?deal=), loaded on the server. */
   panel?: DealSidePanelData | null;
 }) {
@@ -177,6 +186,13 @@ export function Board({
           {visible.map((s, i) => (
             <Column key={s.id} color={stageColor(s, i)} stage={s} deals={byStage.get(s.id) ?? []} openId={openId} onOpen={openDeal} onEdit={() => setStageParam(s.id)} />
           ))}
+          <button
+            type="button"
+            onClick={() => setStageParam("new")}
+            className="flex w-56 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 text-sm font-medium text-brand-700 hover:border-brand-500 hover:bg-white"
+          >
+            Add a stage
+          </button>
         </HScroll>
         <DragOverlay>{active ? <Tile deal={active} dragging /> : null}</DragOverlay>
       </DndContext>
@@ -185,6 +201,7 @@ export function Board({
           key={stageParam}
           stage={editingStage}
           stages={stages}
+          pipeline={pipeline}
           onClose={() => setStageParam(null)}
           onSaved={() => {
             setStageParam(null);
@@ -227,39 +244,52 @@ function Column({
   onEdit: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
-  const low = deals.reduce((sum, d) => sum + (Number(d.revenueMin ?? d.revenueMax) || 0), 0);
-  const high = deals.reduce((sum, d) => sum + (Number(d.revenueMax ?? d.revenueMin) || 0), 0);
+  const totalPrice = deals.reduce((sum, d) => sum + (Number(d.price) || 0), 0);
   return (
     <section
       ref={setNodeRef}
       className={clsx(
-        "flex w-64 shrink-0 flex-col rounded-md border border-t-4 transition-colors",
+        "flex w-60 shrink-0 flex-col overflow-hidden rounded-md border border-t-4 transition-colors",
         isOver ? "border-brand-500 bg-brand-50" : "border-slate-200 bg-white",
       )}
       style={{ borderTopColor: color }}
     >
-      <header className="px-3 pb-2 pt-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="truncate text-sm font-semibold text-[#1d2833]" title={stage.label}>
+      <header className="group/col flex items-start gap-2 border-b border-slate-200 px-3.5 pb-3 pt-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[17px] font-medium leading-tight text-[#1d2833]" title={stage.label}>
             {stage.label}
           </h2>
-          <span className="flex shrink-0 items-center gap-1.5">
-            <button type="button" onClick={onEdit} className="rounded px-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50" aria-label={`Edit stage ${stage.label}`}>
-              Edit
-            </button>
-          </span>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {deals.length} {deals.length === 1 ? "deal" : "deals"}
+            <b className="ml-1.5 font-medium text-[#2e9e5b]">{money(totalPrice) ?? "$0"}</b>
+            {stage.kind === "won" && <span className="ml-1 text-red-500">Closed</span>}
+          </p>
         </div>
-        <p className="mt-0.5 text-xs text-slate-500">
-          {deals.length} {deals.length === 1 ? "deal" : "deals"}
-          {revenueRange(low, high) ? <b className="ml-1 font-semibold text-[#2e9e5b]">{revenueRange(low, high)}</b> : null}
-          <span className="ml-1 text-slate-400">· {Math.round(stage.probability * 100)}%</span>
-        </p>
+        <button
+          type="button"
+          onClick={onEdit}
+          className="mt-0.5 hidden rounded px-1 text-xs font-medium text-slate-500 hover:bg-slate-100 group-hover/col:block"
+          aria-label={`Edit stage ${stage.label}`}
+          title="Edit stage"
+        >
+          Edit
+        </button>
+        <Link href={`/deals/new?stage=${stage.id}`} className="add-dot size-6 text-base" title="Add deal" aria-label={`Add deal to ${stage.label}`}>
+          +
+        </Link>
       </header>
-      <div className="flex-1 space-y-2 overflow-y-auto bg-[#f6f8fa] p-2">
+      <div className="flex-1 space-y-2.5 overflow-y-auto bg-[#f3f5f7] p-2.5">
         {deals.map((d) => (
           <DraggableTile key={d.id} deal={d} selected={d.id === openId} onOpen={onOpen} />
         ))}
-        {deals.length === 0 && <p className="py-8 text-center text-xs text-slate-500">No deals, drop one here</p>}
+        {deals.length === 0 && (
+          <p className="py-8 text-center text-sm text-slate-600">
+            No deals,{" "}
+            <Link href={`/deals/new?stage=${stage.id}`} className="text-brand-700 hover:underline">
+              add deal
+            </Link>
+          </p>
+        )}
       </div>
     </section>
   );
@@ -307,65 +337,56 @@ function useIsPhone() {
   );
 }
 
-/** One deal card. `accent` colours its left edge and background (Won deals: blue outbound, pink inbound). */
+const longDate = (v: string) => new Date(v).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
+
+/** One deal card: name, price and commission, key date, then the people and team avatars. */
 export function Tile({ deal, dragging, selected, accent }: { deal: BoardTile; dragging?: boolean; selected?: boolean; accent?: { color: string; tint: string } }) {
-  const days = daysSince(deal.stageEnteredAt);
-  const contact = deal.contactFirst || deal.contactLast || deal.contactEmail
-    ? fullName({ firstName: deal.contactFirst, lastName: deal.contactLast, email: deal.contactEmail })
-    : null;
-  const due = deal.nextTaskDue ? new Date(deal.nextTaskDue) : null;
-  const overdue = due ? due.getTime() < Date.now() : false;
+  const commission = money(deal.revenueMax ?? deal.revenueMin);
+  const price = money(deal.price);
+  const won = deal.closeDate && accent; // Won deals page
+  const people = deal.people ?? [];
   return (
     <article
       className={clsx(
-        "cursor-pointer rounded-md border bg-white p-3 shadow-xs hover:border-brand-500",
+        "cursor-pointer rounded-md border bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:border-brand-500",
         selected ? "border-brand-500 ring-2 ring-brand-500" : "border-slate-200",
         dragging && "rotate-2 cursor-grabbing shadow-lg",
       )}
       style={accent ? { borderLeft: `5px solid ${accent.color}`, background: accent.tint } : undefined}
     >
-      <div className="flex items-start justify-between gap-2">
-        <Link href={`/deals/${deal.id}`} className="text-sm font-semibold text-slate-800 hover:text-brand-700 hover:underline">
-          {deal.name}
-        </Link>
-        {deal.ownerName && (
-          <span
-            title={deal.ownerName}
-            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[10px] font-semibold text-brand-700"
-          >
-            {initials(deal.ownerName)}
-          </span>
-        )}
-      </div>
-      {contact && contact !== deal.name && <p className="mt-0.5 truncate text-xs text-slate-500">{contact}</p>}
-      {revenueRange(deal.revenueMin, deal.revenueMax) && (
-        <p className="mt-1 text-sm font-medium">{revenueRange(deal.revenueMin, deal.revenueMax)}</p>
-      )}
-      {(propertySummary(deal) || deal.address) && (
-        <p className="mt-0.5 truncate text-xs text-slate-600" title={deal.address ?? undefined}>
-          {[propertySummary(deal), deal.address].filter(Boolean).join(" · ")}
+      <Link href={`/deals/${deal.id}`} className="block text-sm text-[#1d2833] hover:text-brand-700 hover:underline">
+        {deal.name}
+      </Link>
+      {(price || commission) && (
+        <p className="mt-2 flex items-center gap-2 text-sm">
+          {price && <span className="font-medium text-[#2e9e5b]">{price}</span>}
+          {commission && (
+            <span className="flex items-center gap-1 text-xs text-slate-500" title="Commission">
+              <svg viewBox="0 0 20 14" className="h-3 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><rect x="1" y="1" width="18" height="12" rx="1.5" /><circle cx="10" cy="7" r="2.3" /></svg>
+              {commission}
+            </span>
+          )}
         </p>
       )}
-      <dl className="mt-2 space-y-0.5 text-xs text-slate-500">
-        <div className="flex justify-between">
-          <dt>In stage</dt>
-          <dd suppressHydrationWarning className={clsx(days > 14 && "font-medium text-amber-600")}>{days === 0 ? "today" : `${days}d`}</dd>
+      {deal.closeDate && (
+        <p className="mt-1.5 text-xs text-slate-500" suppressHydrationWarning>
+          {won || new Date(deal.closeDate).getTime() < Date.now() ? "Close Date" : "Projected Close Date"}: {longDate(deal.closeDate)}
+        </p>
+      )}
+      {(people.length > 0 || deal.owner) && (
+        <div className="mt-2.5 flex items-center gap-1.5">
+          {people.slice(0, 4).map((p, i) => (
+            <Avatar key={i} name={p.name} src={p.src} size={26} />
+          ))}
+          {people.length > 4 && <span className="text-xs text-slate-500">+{people.length - 4}</span>}
+          {deal.owner && (
+            <>
+              {people.length > 0 && <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden />}
+              <Avatar name={deal.owner.name} src={deal.owner.src} size={26} title={`Team: ${deal.owner.name}`} />
+            </>
+          )}
         </div>
-        <div className="flex justify-between">
-          <dt>Created</dt>
-          <dd suppressHydrationWarning>{relative(deal.createdAt)}</dd>
-        </div>
-        <div className="flex justify-between">
-          <dt>Last contact</dt>
-          <dd suppressHydrationWarning>{relative(deal.lastContacted)}</dd>
-        </div>
-        {due && (
-          <div className="flex justify-between">
-            <dt>Next task</dt>
-            <dd suppressHydrationWarning className={clsx(overdue && "font-medium text-red-600")}>{relative(due)}</dd>
-          </div>
-        )}
-      </dl>
+      )}
     </article>
   );
 }

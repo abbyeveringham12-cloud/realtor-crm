@@ -15,6 +15,13 @@
       "when": 1797007697064,
       "tag": "0001_signer_party_and_deal_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797100000000,
+      "tag": "0002_pipelines_deal_dates_contact_details",
+      "breakpoints": true
     }
   ]
 }

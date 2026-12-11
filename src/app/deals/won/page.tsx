@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { BoardTile } from "@/components/board";
+import { toBoardTiles } from "@/lib/board-tiles";
 import { AutoFilter } from "@/components/auto-filter";
 import { GrowthGoal } from "@/components/growth-goal";
 import { LiveSearch } from "@/components/live-search";
@@ -23,14 +24,7 @@ export default async function WonDealsPage({ searchParams }: { searchParams: Pro
   ]);
   const panel = sp.deal && UUID.test(sp.deal) ? await loadSidePanel(sp.deal, stages, users) : null;
   // Most recently won first.
-  const tiles: BoardTile[] = deals
-    .map((d) => ({
-      ...d,
-      stageEnteredAt: new Date(d.stageEnteredAt).toISOString(),
-      createdAt: new Date(d.createdAt).toISOString(),
-      lastContacted: d.lastContacted ? new Date(d.lastContacted).toISOString() : null,
-      nextTaskDue: d.nextTaskDue ? new Date(d.nextTaskDue).toISOString() : null,
-    }))
+  const tiles: BoardTile[] = toBoardTiles(deals)
     .sort((a, b) => b.stageEnteredAt.localeCompare(a.stageEnteredAt));
   const href = (patch: Partial<DealSearch>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, deal: undefined, ...patch }).filter(([, v]) => v) as [string, string][]);

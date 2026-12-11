@@ -83,7 +83,7 @@ export async function upsertLead(tx: Tx, b: LeadInput) {
         leadSource: fields.leadSource ?? leadSources[0] ?? null,
         source: b.source ?? "Intake",
         lifecycleStage: "lead",
-        leadStatus: "NEW",
+        leadStatus: "Lead",
       })
       .returning();
     contactId = c!.id;

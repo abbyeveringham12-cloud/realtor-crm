@@ -4,7 +4,9 @@ import { getContactOptions, toGroupOptions } from "@/lib/contact-options";
 import { HScroll } from "@/components/h-scroll";
 import { GroupsSelect } from "@/components/groups-select";
 import { ActionMenu, FilterMenu, InlineSelect } from "@/components/menu";
-import { avatarColor, fullName, hubspotDate, initials } from "@/lib/format";
+import { fullName, hubspotDate } from "@/lib/format";
+import { Avatar } from "@/components/avatar";
+import { emailAvatarUrl } from "@/lib/avatar-url";
 import { DATE_WINDOWS, getUsers, listContacts } from "@/lib/queries";
 import { LiveSearch } from "@/components/live-search";
 import { InlineText } from "@/components/inline-text";
@@ -140,9 +142,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                   <tr key={c.id} className="group hover:bg-slate-50 [&>td]:max-w-[240px] [&>td]:px-3 [&>td]:py-2">
                     <td className="whitespace-nowrap">
                       <Link href={`/contacts/${c.id}`} className="flex items-center gap-2.5 font-semibold text-brand-700 hover:underline">
-                        <span className="flex size-[30px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white" style={{ background: avatarColor(name) }}>
-                          {initials(name)}
-                        </span>
+                        <Avatar name={name} src={emailAvatarUrl(c.email)} size={30} />
                         <span className="truncate">{name}</span>
                       </Link>
                     </td>

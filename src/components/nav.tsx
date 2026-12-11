@@ -19,9 +19,9 @@ export async function Nav() {
     .toUpperCase();
   const avatar = me && (
     <Link href="/settings?s=profile" title="Your profile" className="shrink-0">
-      {me.photoData ? (
+      {me.photoData || me.googlePhotoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={`/api/profile/photo/${me.id}?v=${me.updatedAt.getTime()}`} alt="Your profile" className="size-8 rounded-full object-cover ring-2 ring-white/30" />
+        <img src={me.photoData ? `/api/profile/photo/${me.id}?v=${me.updatedAt.getTime()}` : me.googlePhotoUrl!} referrerPolicy="no-referrer" alt="Your profile" className="size-8 rounded-full object-cover ring-2 ring-white/30" />
       ) : (
         <span className="flex size-8 items-center justify-center rounded-full bg-brand-pink text-xs font-bold text-brand-navy">{initials}</span>
       )}

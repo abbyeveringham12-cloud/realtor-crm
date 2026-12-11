@@ -20,7 +20,7 @@ function usedBy(label: string) {
  * Side panel to edit, add or delete a pipeline stage, opened from a column's Edit button or "Add stage".
  * Same position and feel as the deal side panel.
  */
-export function StagePanel({ stage, stages, onClose, onSaved }: { stage: BoardStage | null; stages: BoardStage[]; onClose: () => void; onSaved: () => void }) {
+export function StagePanel({ stage, stages, pipeline, onClose, onSaved }: { stage: BoardStage | null; stages: BoardStage[]; pipeline?: string; onClose: () => void; onSaved: () => void }) {
   const isNew = !stage;
   const [label, setLabel] = useState(stage?.label ?? "");
   const [prob, setProb] = useState(String(Math.round((stage?.probability ?? 0.1) * 100)));
@@ -50,7 +50,7 @@ export function StagePanel({ stage, stages, onClose, onSaved }: { stage: BoardSt
       setError(null);
       const p = Number(prob);
       if (!Number.isFinite(p) || p < 0 || p > 100) return setError("Probability is a number from 0 to 100.");
-      const r = await saveStage({ id: stage?.id ?? null, label, probability: p, kind, hidden, afterId: isNew ? afterId || null : undefined });
+      const r = await saveStage({ id: stage?.id ?? null, label, probability: p, kind, hidden, pipeline, afterId: isNew ? afterId || null : undefined });
       if (!r.ok) return setError(r.error);
       onSaved();
     });

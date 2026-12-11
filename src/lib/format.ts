@@ -43,7 +43,7 @@ export function money(v: string | number | null | undefined) {
   if (v === null || v === undefined || v === "") return null;
   const n = typeof v === "string" ? Number(v) : v;
   if (!Number.isFinite(n) || n === 0) return null;
-  return n.toLocaleString("en-US", { style: "currency", currency: brand.currency, maximumFractionDigits: 0 });
+  return n.toLocaleString(brand.currency === "CAD" ? "en-CA" : "en-US", { style: "currency", currency: brand.currency, maximumFractionDigits: 0 });
 }
 
 /** Times are shown in the business's time zone, like HubSpot ("Today at 3:26 PM MST"). */

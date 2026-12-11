@@ -6,7 +6,7 @@ import { DealFields } from "./deal-form";
 import { FloatingPanel } from "./floating-panel";
 import type { RecordContext } from "./record-context";
 
-export type DealPanelData = { stages: { id: string; label: string }[] };
+export type DealPanelData = { stages: { id: string; label: string; pipeline?: string }[] };
 
 /** "+ Deal" on a contact: the full create-deal form in a pop-up, with this contact filled in. Saving opens the new deal. */
 export function DealPanel({ ctx, data, onClose }: { ctx: RecordContext; data: DealPanelData; onClose: () => void }) {
