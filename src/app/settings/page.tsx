@@ -11,6 +11,7 @@ import { currentUser, isAdmin } from "@/lib/session";
 import { TeamSection, type TeamMember } from "@/components/team-section";
 import { ProfileSection } from "@/components/profile-section";
 import { QuoNumbersSection } from "@/components/quo-numbers-section";
+import { FubImportSection } from "@/components/fub-import-section";
 import { listQuoInboxes, quoConfigured, type QuoInbox } from "@/lib/quo-api";
 import { isAdminEmail } from "@/auth.config";
 import { db, schema } from "@/db";
@@ -74,6 +75,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     booking: anyLive && calendarOk ? { text: "Live", on: true } : { text: "Off", on: false },
     ai: aiApps.length ? { text: `${aiApps.length} connected`, on: true } : { text: "None connected", on: false },
     texting: me.quoPhoneNumberId ? { text: "Your own number", on: true } : { text: "Main line", on: true },
+    import: !isAdmin(me) ? { text: "Admins only", on: false } : process.env.FUB_API_KEY ? { text: "Ready", on: true } : { text: "Key missing", on: false },
   };
   let inboxes: QuoInbox[] = [];
   let inboxError: string | null = null;
@@ -324,6 +326,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <BookingSettingsForm key={linkIndex} settings={booking} index={linkIndex} />
         </section>
       )}
+
+      {section === "import" &&
+        (isAdmin(me) ? <FubImportSection ready={!!process.env.FUB_API_KEY} /> : <p className="card p-5 text-sm text-slate-600">Only an admin can import data.</p>)}
     </div>
   );
 }
@@ -370,5 +375,11 @@ const SECTIONS: { key: string; label: string; blurb: string; icon: ReactNode }[]
     label: "AI assistants",
     blurb: "Use the CRM from Claude, ChatGPT or Gemini.",
     icon: <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><path d="M12 8l1.2 2.8L16 12l-2.8 1.2L12 16l-1.2-2.8L8 12l2.8-1.2Z" /></svg>,
+  },
+  {
+    key: "import",
+    label: "Import from Follow Up Boss",
+    blurb: "Copy people, deals, notes, calls and texts over.",
+    icon: <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>,
   },
 ];
