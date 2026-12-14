@@ -14,6 +14,11 @@ $("save").addEventListener("click", async () => {
   let crmUrl = $("crmUrl").value.trim().replace(/\/+$/, "");
   if (crmUrl && !/^https?:\/\//i.test(crmUrl)) crmUrl = `https://${crmUrl}`;
   const key = $("key").value.trim();
+  // Access to the CRM's address (netlify.app is built in; a custom domain asks once).
+  if (crmUrl) {
+    const granted = await chrome.permissions.request({ origins: [`${new URL(crmUrl).origin}/*`] }).catch(() => false);
+    if (!granted) return status("Chrome needs permission to reach the CRM address. Press Save and allow it.", false);
+  }
   await chrome.storage.sync.set({ crmUrl, key, enabled: $("enabled").checked });
   status("Checking…", true);
   chrome.runtime.sendMessage({ type: "test" }, (r) => {
