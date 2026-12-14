@@ -1,7 +1,7 @@
 // Runs in Gmail. Two jobs:
 // 1. When you press Send, ask the CRM for tracking (only given when a recipient is a contact), put the open
 //    pixel and tracked links into the email, then let Gmail send it.
-// 2. Stop your own Gmail from counting as an "open" or "click" when you look at your sent emails.
+// 2. In the sender's own Gmail (the account the key belongs to), stop their views from counting as an "open" or "click" when you look at your sent emails.
 (() => {
   const PIXEL = "/api/t/o/";
   const CLICK = "/api/t/c/";
@@ -174,8 +174,29 @@
     }
   }
 
+  // Only the sender's own mailbox is cleaned: another account open in this Chrome (a teammate, or a test
+  // recipient) is a real reader and must still count.
+  let ownMailbox = false;
+  let lastAccount = null;
+
+  function currentAccount() {
+    const t = document.title.match(/([^\s@]+@[^\s@]+\.[^\s@]+) - Gmail/);
+    if (t) return t[1].toLowerCase();
+    const a = document.querySelector('a[aria-label*="@"][href*="accounts.google.com"]')?.getAttribute("aria-label")?.match(/[^\s()@]+@[^\s()@]+\.[^\s()@]+/);
+    return a ? a[0].toLowerCase() : null;
+  }
+
+  async function checkAccount() {
+    const account = currentAccount();
+    if (!account || account === lastAccount) return;
+    lastAccount = account;
+    const r = await ask({ type: "mailbox", account });
+    ownMailbox = !!(r.ok && r.data.own);
+    if (ownMailbox) clean(document.documentElement);
+  }
+
   function clean(node) {
-    if (!(node instanceof Element)) return;
+    if (!ownMailbox || !(node instanceof Element)) return;
     const imgs = node.matches("img") ? [node] : node.querySelectorAll("img");
     for (const img of imgs) {
       const src = img.getAttribute("src") || "";
@@ -203,6 +224,9 @@
       }
     }
   }
+
+  setInterval(checkAccount, 2000);
+  document.addEventListener("DOMContentLoaded", checkAccount);
 
   new MutationObserver((records) => {
     for (const r of records) {
