@@ -23,9 +23,22 @@ export default async function WonDealsPage({ searchParams }: { searchParams: Pro
     growthGoalStats(GROWTH_GOAL.start),
   ]);
   const panel = sp.deal && UUID.test(sp.deal) ? await loadSidePanel(sp.deal, stages, users) : null;
-  // Most recently won first.
-  const tiles: BoardTile[] = toBoardTiles(deals)
-    .sort((a, b) => b.stageEnteredAt.localeCompare(a.stageEnteredAt));
+  // Sort by closed date (close date, else when it entered the closed stage) or purchase price; newest first by default.
+  const closedAt = (d: BoardTile) => d.closeDate ?? d.stageEnteredAt;
+  const price = (d: BoardTile) => (d.price != null && d.price !== "" ? Number(d.price) : null);
+  const byPrice = (dir: 1 | -1) => (a: BoardTile, b: BoardTile) => {
+    const pa = price(a), pb = price(b);
+    if (pa == null || pb == null) return pa == null && pb == null ? closedAt(b).localeCompare(closedAt(a)) : pa == null ? 1 : -1; // no price last
+    return (pa - pb) * dir;
+  };
+  const sorters: Record<string, (a: BoardTile, b: BoardTile) => number> = {
+    "date-desc": (a, b) => closedAt(b).localeCompare(closedAt(a)),
+    "date-asc": (a, b) => closedAt(a).localeCompare(closedAt(b)),
+    "price-desc": byPrice(-1),
+    "price-asc": byPrice(1),
+  };
+  const sort = sp.sort && sorters[sp.sort] ? sp.sort : "date-desc";
+  const tiles: BoardTile[] = toBoardTiles(deals).sort(sorters[sort]);
   const href = (patch: Partial<DealSearch>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, deal: undefined, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `/deals/won${p.size ? `?${p}` : ""}`;
@@ -60,7 +73,17 @@ export default async function WonDealsPage({ searchParams }: { searchParams: Pro
           formId="won-filters"
           clearHref={href({ type: undefined, beds: undefined, baths: undefined, parking: undefined, furn: undefined, rmin: undefined, rmax: undefined, dtype: undefined })}
           className="card px-4 py-2.5"
-          after={<LiveSearch defaultValue={sp.q ?? ""} placeholder="Search closed deals" className="input ml-auto w-48" />}
+          after={
+            <>
+              <select name="sort" form="won-filters" defaultValue={sort} aria-label="Sort" className="input ml-auto w-auto">
+                <option value="date-desc">Closed date: newest first</option>
+                <option value="date-asc">Closed date: oldest first</option>
+                <option value="price-desc">Purchase price: highest first</option>
+                <option value="price-asc">Purchase price: lowest first</option>
+              </select>
+              <LiveSearch defaultValue={sp.q ?? ""} placeholder="Search closed deals" className="input w-48" />
+            </>
+          }
         />
       </div>
 
