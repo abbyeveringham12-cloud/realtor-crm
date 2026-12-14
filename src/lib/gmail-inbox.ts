@@ -37,6 +37,16 @@ export const FOLDERS = [
   { key: "trash", label: "Trash", labelId: "TRASH" },
 ] as const;
 export type FolderKey = (typeof FOLDERS)[number]["key"];
+
+/** Gmail's inbox tabs. Primary is the default, like Gmail. */
+export const CATEGORIES = [
+  { key: "primary", label: "Primary", labelId: "CATEGORY_PERSONAL" },
+  { key: "promotions", label: "Promotions", labelId: "CATEGORY_PROMOTIONS" },
+  { key: "social", label: "Social", labelId: "CATEGORY_SOCIAL" },
+  { key: "updates", label: "Updates", labelId: "CATEGORY_UPDATES" },
+] as const;
+export type CategoryKey = (typeof CATEGORIES)[number]["key"];
+export const categoryOf = (k: string | undefined) => CATEGORIES.find((c) => c.key === k) ?? CATEGORIES[0];
 export const folderOf = (k: string | undefined) => FOLDERS.find((f) => f.key === k) ?? FOLDERS[0];
 
 async function gmail<T>(token: string, path: string, init?: RequestInit): Promise<T> {
@@ -90,12 +100,14 @@ function hasAttachment(p: Part | undefined): boolean {
 }
 
 /** One page of threads in a folder (or matching a Gmail search). */
-export async function listThreads(user: GUser, opts: { folder: FolderKey; q?: string; pageToken?: string }) {
+export async function listThreads(user: GUser, opts: { folder: FolderKey; category?: CategoryKey; q?: string; pageToken?: string }) {
   const token = await accessToken(user);
   const folder = folderOf(opts.folder);
   if (folder.key === "drafts") return listDrafts(user, token, opts);
   const qs = new URLSearchParams({ maxResults: String(PAGE_SIZE) });
   if (folder.labelId) qs.append("labelIds", folder.labelId);
+  // Inbox (not a search): only the chosen tab, so Promotions and Social don't bury client mail.
+  if (folder.key === "inbox" && !opts.q) qs.append("labelIds", categoryOf(opts.category).labelId);
   if (opts.q) qs.set("q", opts.q);
   if (opts.pageToken) qs.set("pageToken", opts.pageToken);
   if (folder.key === "spam" || folder.key === "trash") qs.set("includeSpamTrash", "true");
@@ -224,12 +236,26 @@ async function attachContacts(rows: { emails: string[]; contact: { id: string; n
   for (const r of rows) r.contact = r.emails.map((e) => by.get(e)).find(Boolean) ?? null;
 }
 
-/** Unread counts for the folder list (Inbox, Spam) and the Drafts total. */
+/** Unread conversations matching a Gmail search (counted exactly up to `cap`). */
+async function unreadCount(token: string, q: string, cap = 2000) {
+  let n = 0;
+  let pageToken: string | undefined;
+  do {
+    const qs = new URLSearchParams({ q, maxResults: "500" });
+    if (pageToken) qs.set("pageToken", pageToken);
+    const page = await gmail<{ threads?: unknown[]; nextPageToken?: string }>(token, `/threads?${qs}`);
+    n += page.threads?.length ?? 0;
+    pageToken = page.nextPageToken;
+  } while (pageToken && n < cap);
+  return n;
+}
+
+/** Unread counts for the folder list (Inbox = unread in Primary, like Gmail; Spam) and the Drafts total. */
 export async function folderCounts(user: GUser) {
   const token = await accessToken(user);
   const get = (id: string) => gmail<{ threadsUnread?: number; threadsTotal?: number }>(token, `/labels/${id}`).catch(() => ({ threadsUnread: 0, threadsTotal: 0 }));
-  const [inbox, spam, drafts] = await Promise.all([get("INBOX"), get("SPAM"), get("DRAFT")]);
-  return { inbox: inbox.threadsUnread ?? 0, spam: spam.threadsUnread ?? 0, drafts: drafts.threadsTotal ?? 0 } as Partial<Record<FolderKey, number>>;
+  const [inbox, spam, drafts] = await Promise.all([unreadCount(token, "in:inbox category:primary is:unread").catch(() => 0), get("SPAM"), get("DRAFT")]);
+  return { inbox, spam: spam.threadsUnread ?? 0, drafts: drafts.threadsTotal ?? 0 } as Partial<Record<FolderKey, number>>;
 }
 
 export type MessageView = {
