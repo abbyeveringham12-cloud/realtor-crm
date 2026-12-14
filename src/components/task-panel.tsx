@@ -58,6 +58,10 @@ export function TaskPanel({
     return { id, name: contactName ?? (ctx.contact?.id === id ? ctx.contact.name : "Current contact") };
   });
   const [pickedDeals, setPickedDeals] = useState<{ id: string; name: string }[]>([]);
+  // Google Calendar: on for tasks already there; new tasks follow the last choice (on by default).
+  const [gcal, setGcal] = useState<boolean>(() =>
+    editing ? !!(task?.metadata as { gcal?: unknown } | null)?.gcal : typeof window === "undefined" || localStorage.getItem("task-gcal") !== "0",
+  );
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -99,7 +103,10 @@ export function TaskPanel({
     const fd = new FormData(document.getElementById("task-form") as HTMLFormElement);
     start(async () => {
       try {
-        await saveTask(fd);
+        const res = await saveTask(fd);
+        if (!editing) localStorage.setItem("task-gcal", gcal ? "1" : "0");
+        // The task is saved either way; say why it isn't on the calendar.
+        if (res.calendarError) alert(`Task saved, but not added to Google Calendar: ${res.calendarError}`);
         onClose();
       } catch (e) {
         setError(e instanceof Error ? e.message.split("\n")[0]! : "Couldn't save the task");
@@ -150,6 +157,7 @@ export function TaskPanel({
         <input type="hidden" name="ownerId" value={ownerId} />
         <input type="hidden" name="contactId" value={contactId} />
         <input type="hidden" name="dealId" value={dealId} />
+        <input type="hidden" name="gcal" value={gcal ? "on" : ""} />
 
         <div className="space-y-5 border-b border-slate-200 px-5 py-5">
           <input
@@ -210,6 +218,17 @@ export function TaskPanel({
             </label>
             {repeatOn && <Picker value={repeat} options={REPEATS} onChange={setRepeat} />}
             {repeatOn && <span className="text-xs text-slate-500">The next one is created when you complete this one.</span>}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={gcal} onChange={(e) => setGcal(e.target.checked)} className="size-4 accent-brand-600" />
+              Add to Google Calendar
+            </label>
+            {gcal && (
+              <span className={clsx("text-xs", date ? "text-slate-500" : "text-amber-600")}>
+                {date ? "30-minute block at the due time, with the contact's details." : "Set a due date to add it to the calendar"}
+              </span>
+            )}
           </div>
         </div>
 

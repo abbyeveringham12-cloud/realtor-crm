@@ -28,6 +28,7 @@ import { bookingSlugTaken } from "@/lib/booking";
 import { addWelcomeTaskIfWon } from "@/lib/won-task";
 import { dealTypeForPipeline, pipelineKey } from "@/lib/pipelines";
 import { REPEAT, setTaskDone } from "@/lib/task-repeat";
+import { removeTaskEvent, syncTaskCalendar, taskGcal } from "@/lib/task-calendar";
 
 const { deals, contacts, activities, stageHistory } = schema;
 
@@ -355,8 +356,11 @@ const taskSchema = z.object({
   dealId: z.uuid().nullable(),
 });
 
-/** Create or edit a task from the HubSpot-style task panel. Returns the task id. */
-export async function saveTask(form: FormData) {
+/**
+ * Create or edit a task from the HubSpot-style task panel. Returns the task id, and a warning when the task
+ * was saved but couldn't be put on Google Calendar.
+ */
+export async function saveTask(form: FormData): Promise<{ id: string; calendarError?: string }> {
   const user = await requireUser();
   const t = taskSchema.parse({
     id: blankToNull(form.get("id")),
@@ -408,9 +412,15 @@ export async function saveTask(form: FormData) {
       .returning({ id: activities.id });
     id = row!.id;
   }
+  let calendarError: string | undefined;
+  try {
+    await syncTaskCalendar(id, form.get("gcal") === "on");
+  } catch (e) {
+    calendarError = e instanceof Error ? e.message : "Couldn't update Google Calendar";
+  }
   revalidateRecord(t.contactId, t.dealId);
   revalidatePath("/tasks");
-  return id;
+  return { id, calendarError };
 }
 
 export async function toggleTask(activityId: string) {
@@ -418,6 +428,14 @@ export async function toggleTask(activityId: string) {
   const [t] = await db.select().from(activities).where(eq(activities.id, activityId));
   if (!t) return;
   await setTaskDone(t, !t.completedAt);
+  if (taskGcal(t)) {
+    // Mark the calendar block done (or not), and put the next repeat on the calendar too.
+    await syncTaskCalendar(t.id, true).catch(() => {});
+    const [after] = await db.select({ metadata: activities.metadata }).from(activities).where(eq(activities.id, t.id));
+    const nextId = (after?.metadata as Record<string, unknown> | null)?.nextTaskId;
+    const hadNext = !!(t.metadata as Record<string, unknown> | null)?.nextTaskId;
+    if (typeof nextId === "string" && !hadNext) await syncTaskCalendar(nextId, true).catch(() => {});
+  }
   revalidateRecord(t.contactId, t.dealId);
   revalidatePath("/tasks");
 }
@@ -425,7 +443,10 @@ export async function toggleTask(activityId: string) {
 export async function deleteActivity(activityId: string) {
   await requireUser();
   const [t] = await db.delete(activities).where(eq(activities.id, activityId)).returning();
-  if (t) revalidateRecord(t.contactId, t.dealId);
+  if (t) {
+    await removeTaskEvent(t);
+    revalidateRecord(t.contactId, t.dealId);
+  }
   revalidatePath("/tasks");
 }
 
