@@ -1,7 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
+import { SearchBox, useCloseOnPageScroll, useOutsideClose } from "./menu";
 
 type Option = { value: string; label: string };
 type Result = { ok: true; value: string | null } | { ok: false; error: string };
@@ -137,12 +138,15 @@ export function AutoField({
     const list = options ?? [];
     const extra = draft && !list.some((o) => o.value === draft) ? [{ value: draft, label: draft }] : [];
     control = (
-      <select {...common} value={draft} onChange={(e) => change(e.target.value, true)} className={clsx(box, "cursor-pointer appearance-none pr-6", !draft && "text-slate-400")} style={{ backgroundImage: "none" }}>
-        {emptyLabel !== null && <option value="">{emptyLabel}</option>}
-        {[...list, ...extra].map((o) => (
-          <option key={o.value} value={o.value} className="text-slate-900">{o.label}</option>
-        ))}
-      </select>
+      <SearchSelect
+        id={id}
+        label={label}
+        value={draft}
+        options={[...list, ...extra]}
+        emptyLabel={emptyLabel}
+        className={clsx(box, "pr-6 text-left", !draft && "text-slate-400")}
+        onPick={(v) => change(v, true)}
+      />
     );
   } else if (type === "textarea") {
     control = <textarea {...common} rows={rows} value={draft} placeholder={placeholder ?? "Add…"} onChange={(e) => change(e.target.value, false)} className={clsx(box, "resize-y placeholder:text-slate-400")} />;
@@ -230,4 +234,85 @@ function Status({ status }: { status: "idle" | "saving" | "saved" | "error" }) {
   if (status === "saving") return <span className="rounded bg-white px-1 text-[10px] text-slate-400">Saving…</span>;
   if (status === "saved") return <span className="rounded bg-white px-1 text-[10px] font-medium text-brand-600">✓ Saved</span>;
   return null;
+}
+
+/** A dropdown with a type-to-search box and a scrolling list. Floats above the page so panels don't clip it. */
+function SearchSelect({
+  id,
+  label,
+  value,
+  options,
+  emptyLabel,
+  className,
+  onPick,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: Option[];
+  emptyLabel: string | null;
+  className: string;
+  onPick: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useOutsideClose(open, close);
+  useCloseOnPageScroll(open, close, menuRef);
+  const current = options.find((o) => o.value === value);
+  const shown = options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase()));
+  const pick = (v: string) => {
+    setOpen(false);
+    onPick(v);
+  };
+  return (
+    <div ref={ref}>
+      <button
+        id={id}
+        type="button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const width = Math.max(r.width, 224);
+          const top = r.bottom + 330 > window.innerHeight ? Math.max(8, r.top - 330) : r.bottom + 4;
+          setPos({ top, left: Math.min(r.left, window.innerWidth - width - 8), width });
+          setQ("");
+          setOpen((o) => !o);
+        }}
+        className={clsx(className, "cursor-pointer truncate", open && "border-brand-500 bg-white ring-2 ring-brand-100")}
+      >
+        {current?.label ?? (value || emptyLabel || "Select…")}
+      </button>
+      {open && pos && (
+        <div ref={menuRef} style={{ top: pos.top, left: pos.left, width: pos.width }} className="fixed z-50 rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
+          <SearchBox
+            value={q}
+            onChange={setQ}
+            onEnter={() => shown[0] && pick(shown[0].value)}
+          />
+          <ul role="listbox" aria-label={label} className="max-h-64 overflow-y-auto overscroll-contain">
+            {emptyLabel !== null && !q && (
+              <li>
+                <button type="button" onClick={() => pick("")} className={clsx("block w-full px-4 py-2 text-left text-slate-500 hover:bg-slate-100", !value && "bg-slate-50 font-medium")}>
+                  {emptyLabel}
+                </button>
+              </li>
+            )}
+            {shown.map((o) => (
+              <li key={o.value}>
+                <button type="button" role="option" aria-selected={o.value === value} onClick={() => pick(o.value)} className={clsx("block w-full px-4 py-2 text-left text-slate-900 hover:bg-slate-100", o.value === value && "bg-slate-50 font-medium")}>
+                  {o.label}
+                </button>
+              </li>
+            ))}
+            {shown.length === 0 && <li className="px-4 py-2 text-slate-400">No matches</li>}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 }
