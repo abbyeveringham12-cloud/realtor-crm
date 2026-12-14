@@ -7,7 +7,7 @@
  * deals and history are matched by their Follow Up Boss id and never duplicated.
  */
 
-import { and, asc, eq, like, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, like, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
 import { normalizePhone } from "@/lib/phone";
@@ -42,9 +42,20 @@ async function guard(): Promise<string | null> {
 
 async function fub(path: string): Promise<Json> {
   const auth = Buffer.from(`${process.env.FUB_API_KEY}:`).toString("base64");
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(`${API}${path}`, { headers: { Authorization: `Basic ${auth}`, Accept: "application/json" }, cache: "no-store" });
-    if (res.status === 429) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(`${API}${path}`, {
+        headers: { Authorization: `Basic ${auth}`, Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {
+      // Network blip or a slow answer ("fetch failed"): try again rather than stopping the import.
+      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+      continue;
+    }
+    if (res.status === 429 || res.status >= 500) {
       await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
       continue;
     }
@@ -52,7 +63,7 @@ async function fub(path: string): Promise<Json> {
     if (!res.ok) throw new Error(`Follow Up Boss said ${res.status} for ${path.split("?")[0]}.`);
     return (await res.json()) as Json;
   }
-  throw new Error("Follow Up Boss is rate-limiting us. Wait a minute and press Run again.");
+  throw new Error("Couldn't reach Follow Up Boss. Wait a minute and press Resume.");
 }
 
 const list = (body: Json, ...keys: string[]) => {
@@ -86,12 +97,6 @@ async function userMap() {
   return new Map(rows.map((u) => [u.name.trim().toLowerCase(), u.id]));
 }
 
-async function ensureOption(kind: "group" | "lead_source", label: string) {
-  const value = kind === "group" ? slug(label) : label;
-  await db.insert(contactOptions).values({ kind, value, label, position: 999 }).onConflictDoNothing();
-  return value;
-}
-
 /** Custom field value by a loose name match (FUB names them customBirthday, customKidsNames, …). */
 function custom(p: Json, ...needles: string[]) {
   for (const [k, v] of Object.entries(p)) {
@@ -110,24 +115,29 @@ function custom(p: Json, ...needles: string[]) {
 
 export async function importFubPeople(cursor: string): Promise<StepResult> {
   return wrap(async () => {
-    const body = await fub(`/people?limit=50&fields=allFields${cursor ? `&next=${encodeURIComponent(cursor)}` : ""}`);
+    const body = await fub(`/people?limit=25&fields=allFields${cursor ? `&next=${encodeURIComponent(cursor)}` : ""}`);
     const people = list(body, "people");
     const owners = await userMap();
-    let imported = 0;
+
+    // Groups and lead sources for the whole page in one insert (was one query per tag per person).
+    const tagsOf = (p: Json) => (Array.isArray(p.tags) ? (p.tags as unknown[]).map(String).filter(Boolean).slice(0, 30).map((t) => t.slice(0, 60)) : []);
+    const options = new Map<string, typeof contactOptions.$inferInsert>();
     for (const p of people) {
-      const id = String(p.id);
+      for (const t of tagsOf(p)) options.set(`group:${slug(t)}`, { kind: "group", value: slug(t), label: t, position: 999 });
+      const s = str(p.source)?.slice(0, 60);
+      if (s) options.set(`lead_source:${s}`, { kind: "lead_source", value: s, label: s, position: 999 });
+    }
+    if (options.size) await db.insert(contactOptions).values([...options.values()]).onConflictDoNothing();
+
+    const rows = people.map((p) => {
       const emails = list(p, "emails");
       const phones = list(p, "phones");
       const addr = list(p, "addresses")[0];
       const email = str((emails.find((e) => e.isPrimary) ?? emails[0])?.value)?.toLowerCase() ?? null;
       const phone = str((phones.find((e) => e.isPrimary) ?? phones[0])?.value);
-      const tags = Array.isArray(p.tags) ? (p.tags as unknown[]).map(String).filter(Boolean) : [];
-      const groups: string[] = [];
-      for (const t of tags.slice(0, 30)) groups.push(await ensureOption("group", t.slice(0, 60)));
       const source = str(p.source);
-      if (source) await ensureOption("lead_source", source.slice(0, 60));
       const birthday = custom(p, "birthday", "birthdate");
-      const values = {
+      return {
         firstName: str(p.firstName),
         lastName: str(p.lastName),
         email,
@@ -138,7 +148,7 @@ export async function importFubPeople(cursor: string): Promise<StepResult> {
         source: "Follow Up Boss",
         address: str(addr?.street),
         city: str(addr?.city),
-        groups,
+        groups: [...new Set(tagsOf(p).map(slug))],
         ownerId: owners.get(String(p.assignedTo ?? "").trim().toLowerCase()) ?? null,
         price: num(p.price) ? `$${Number(num(p.price)).toLocaleString("en-CA")}` : null,
         timeframe: str(p.timeframe) ?? custom(p, "timeframe"),
@@ -149,23 +159,49 @@ export async function importFubPeople(cursor: string): Promise<StepResult> {
         pets: custom(p, "pet"),
         referredDeals: custom(p, "referreddeal", "reffereddeal", "refereddeal"),
         referredBy: custom(p, "referredfrom", "refferedfrom", "referedfrom", "referredby", "refferedby"),
-        hubspotId: `fub:${id}`,
+        hubspotId: `fub:${p.id}`,
         createdAt: date(p.created) ?? new Date(),
         updatedAt: new Date(),
       };
-      // Same person already here (by FUB id, or by email from an earlier manual add)? Update instead.
-      const [existing] = await db
-        .select({ id: contacts.id })
+    });
+
+    // Match the whole page in two queries: by FUB id first, then by email for people added by hand
+    // (only rows that aren't already linked to another FUB person, so two FUB people never fight over one row).
+    const byKey = new Map<string, string>();
+    if (rows.length) {
+      const found = await db
+        .select({ id: contacts.id, key: contacts.hubspotId })
         .from(contacts)
-        .where(email ? sql`${contacts.hubspotId} = ${values.hubspotId} or lower(${contacts.email}) = ${email}` : eq(contacts.hubspotId, values.hubspotId))
-        .limit(1);
-      if (existing) await db.update(contacts).set(values).where(eq(contacts.id, existing.id));
-      else await db.insert(contacts).values(values);
-      imported++;
+        .where(inArray(contacts.hubspotId, rows.map((r) => r.hubspotId)));
+      for (const f of found) byKey.set(f.key!, f.id);
     }
+    const emails = [...new Set(rows.filter((r) => !byKey.has(r.hubspotId) && r.email).map((r) => r.email!))];
+    const byEmail = new Map<string, string>();
+    if (emails.length) {
+      const found = await db
+        .select({ id: contacts.id, email: contacts.email })
+        .from(contacts)
+        .where(and(sql`lower(${contacts.email}) in (${sql.join(emails.map((e) => sql`${e}`), sql`, `)})`, sql`(${contacts.hubspotId} is null or ${contacts.hubspotId} not like 'fub:%')`));
+      for (const f of found) if (f.email) byEmail.set(f.email.toLowerCase(), f.id);
+    }
+
+    const inserts: typeof rows = [];
+    const updates: { id: string; values: (typeof rows)[number] }[] = [];
+    for (const r of rows) {
+      const id = byKey.get(r.hubspotId) ?? (r.email ? byEmail.get(r.email) : undefined);
+      if (id) {
+        updates.push({ id, values: r });
+        if (r.email) byEmail.delete(r.email); // one hand-added row links to one FUB person
+      } else inserts.push(r);
+    }
+    if (inserts.length) await db.insert(contacts).values(inserts).onConflictDoNothing();
+    for (let i = 0; i < updates.length; i += 5) {
+      await Promise.all(updates.slice(i, i + 5).map((u) => db.update(contacts).set(u.values).where(eq(contacts.id, u.id))));
+    }
+
     const next = nextCursor(body);
     revalidatePath("/contacts");
-    return { ok: true, done: !next || !people.length, cursor: next ?? "", count: people.length, total: total(body), imported };
+    return { ok: true, done: !next || !people.length, cursor: next ?? "", count: people.length, total: total(body), imported: rows.length };
   });
 }
 
