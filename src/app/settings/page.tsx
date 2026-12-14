@@ -13,6 +13,7 @@ import { ProfileSection } from "@/components/profile-section";
 import { QuoNumbersSection } from "@/components/quo-numbers-section";
 import { FubImportSection } from "@/components/fub-import-section";
 import { GmailHistorySection } from "@/components/gmail-history-section";
+import { GmailExtensionSection } from "@/components/gmail-extension-section";
 import { listQuoInboxes, quoConfigured, type QuoInbox } from "@/lib/quo-api";
 import { isAdminEmail } from "@/auth.config";
 import { db, schema } from "@/db";
@@ -169,6 +170,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           )}
         </section>
       )}
+      {section === "gmail" && <GmailExtensionSection hasKey={!!me.extensionKeyHash} crmUrl={origin} />}
 
       {section === "signature" && (
         <section className="card space-y-3 p-5">

@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { font: 14px/1.4 Arial, Helvetica, sans-serif; color: #1f2937; width: 320px; margin: 14px; }
+      h1 { font-size: 15px; margin: 0 0 10px; color: #163a40; }
+      label { display: block; margin: 10px 0 4px; font-weight: 600; }
+      input[type="text"], input[type="password"] { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; }
+      .row { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+      button { margin-top: 14px; background: #1590a8; color: #fff; border: 0; border-radius: 999px; padding: 8px 18px; font-weight: 600; cursor: pointer; }
+      #status { margin-top: 10px; font-size: 13px; }
+      .ok { color: #047857; } .err { color: #b91c1c; }
+      p.hint { color: #64748b; font-size: 12px; margin: 4px 0 0; }
+    </style>
+  </head>
+  <body>
+    <h1>CRM Gmail Tracker</h1>
+    <label for="crmUrl">CRM address</label>
+    <input id="crmUrl" type="text" placeholder="https://abbys-realtor-crm.netlify.app" />
+    <label for="key">Key</label>
+    <input id="key" type="password" placeholder="ncrm_ext_…" />
+    <p class="hint">Make the key in the CRM: Settings, Gmail, Track emails sent from Gmail.</p>
+    <div class="row"><input id="enabled" type="checkbox" /><label for="enabled" style="margin:0;font-weight:400">Track emails I send to contacts</label></div>
+    <button id="save">Save</button>
+    <div id="status"></div>
+    <script src="options.js"></script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "CRM Gmail Tracker",
+  "description": "Adds the CRM's open and click tracking to emails you send from Gmail, so they show on the contact's timeline.",
+  "version": "1.0.0",
+  "permissions": ["storage", "declarativeNetRequest"],
+  "host_permissions": ["https://mail.google.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://mail.google.com/*"], "js": ["content.js"], "run_at": "document_start", "all_frames": false }],
+  "declarative_net_request": { "rule_resources": [{ "id": "self_opens", "enabled": true, "path": "rules.json" }] },
+  "action": { "default_title": "CRM Gmail Tracker", "default_popup": "options.html", "default_icon": "icon.png" },
+  "options_ui": { "page": "options.html", "open_in_tab": false },
+  "icons": { "128": "icon.png" }
+}

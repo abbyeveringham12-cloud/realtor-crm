@@ -1,0 +1,38 @@
+// Talks to the CRM for the Gmail page (keeps the key out of Gmail's page).
+
+const settings = () => chrome.storage.sync.get({ crmUrl: "", key: "", enabled: true });
+
+async function call(path, init = {}, timeoutMs = 6000) {
+  const { crmUrl, key } = await settings();
+  if (!crmUrl || !key) throw new Error("Not set up: click the extension icon and add the CRM address and key.");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${crmUrl.replace(/\/+$/, "")}${path}`, {
+      ...init,
+      signal: ctrl.signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...(init.headers || {}) },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `CRM answered ${res.status}`);
+    return body;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  (async () => {
+    if (msg.type === "track") {
+      const { enabled } = await settings();
+      if (!enabled) return { track: false, off: true };
+      return call("/api/ext/track", { method: "POST", body: JSON.stringify(msg.email) });
+    }
+    if (msg.type === "test") return call("/api/ext/me");
+    throw new Error("Unknown request");
+  })().then(
+    (data) => reply({ ok: true, data }),
+    (e) => reply({ ok: false, error: e && e.name === "AbortError" ? "The CRM took too long to answer." : String((e && e.message) || e) }),
+  );
+  return true;
+});

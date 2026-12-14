@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, like, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { User } from "@/db/schema";
 import { accessToken, hasGmailReadAccess } from "@/lib/gmail";
 import { cleanEmailHtml, htmlToText } from "@/lib/html";
+import { stripEmailTracking, trackedActivityIn } from "@/lib/email-tracking";
 
 /**
  * Logs emails sent or received in Gmail itself (not through the CRM) on the matching contact's timeline.
@@ -170,6 +171,37 @@ async function logMessages(user: SyncUser, token: string, ids: string[], deadlin
     const rawText = findPart(full.payload, "text/plain");
     const bodyHtml = rawHtml ? cleanEmailHtml(stripQuotedHtml(rawHtml)) : null;
     const body = rawText ? stripQuotedText(rawText) : htmlToText(bodyHtml);
+    // Sent from Gmail with the tracker extension: fill in the email it reserved, so its opens and clicks stay on it.
+    const reserved = outbound ? trackedActivityIn(rawHtml) : null;
+    if (reserved) {
+      const [merged] = await db
+        .update(schema.activities)
+        .set({
+          subject: header(full, "Subject") || "(no subject)",
+          body: body || null,
+          bodyHtml: bodyHtml ? cleanEmailHtml(stripEmailTracking(bodyHtml)) : null,
+          contactId,
+          occurredAt: at,
+          externalId: `gmail:${id}`,
+          metadata: sql`coalesce(${schema.activities.metadata}, '{}'::jsonb) || ${JSON.stringify({
+            source: "gmail-sync",
+            via: "gmail-extension",
+            from: header(full, "From") || from,
+            to,
+            cc,
+            threadId: full.threadId ?? null,
+            attachments: attachmentNames(full.payload),
+            pending: false,
+          })}::jsonb`,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(schema.activities.id, reserved), like(schema.activities.externalId, "ext:%")))
+        .returning({ id: schema.activities.id });
+      if (merged) {
+        logged++;
+        return at;
+      }
+    }
     const [row] = await db
       .insert(schema.activities)
       .values({
