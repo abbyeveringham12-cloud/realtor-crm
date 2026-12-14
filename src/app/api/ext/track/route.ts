@@ -1,6 +1,5 @@
 import { json, preflight } from "@/lib/cors";
 import { reserveTrackedEmail, userForExtension } from "@/lib/extension";
-import { originOf } from "@/lib/oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +15,10 @@ export async function POST(req: Request) {
   } catch {
     return json({ error: "Bad request" }, 400);
   }
-  const tracking = await reserveTrackedEmail(user, input, originOf(req));
+  // The address the extension reached the CRM at. Not the URL env var: on Netlify that can be another
+  // address for the site (tracked links pointing there showed Netlify's 404 page).
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? new URL(req.url).host;
+  const proto = req.headers.get("x-forwarded-proto") ?? "https";
+  const tracking = await reserveTrackedEmail(user, input, `${proto}://${host}`);
   return json(tracking ? { track: true, ...tracking } : { track: false });
 }

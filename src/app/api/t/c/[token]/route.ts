@@ -7,10 +7,18 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const sp = new URL(req.url).searchParams;
   const url = sp.get("u") ?? "";
-  const sig = sp.get("s") ?? "";
+  // Some mail apps double-escape "&" in links, which turns "&s=" into "&amp;s=".
+  const sig = sp.get("s") ?? sp.get("amp;s") ?? "";
   const id = readTrackingToken((await params).token);
-  if (!id || !/^https?:\/\//i.test(url) || !checkLinkSignature(id, url, sig)) {
+  if (!id || !/^https?:\/\//i.test(url)) {
+    console.warn("[email click] bad link", { token: !!id, url: url.slice(0, 200) });
     return new NextResponse("This link is invalid or has expired.", { status: 400 });
+  }
+  if (!checkLinkSignature(id, url, sig)) {
+    // The email is ours (valid token) but the link was changed on the way (mail app rewrote it): still send the
+    // reader on, just don't count it as a click.
+    console.warn("[email click] link signature mismatch", { id, url: url.slice(0, 200) });
+    return NextResponse.redirect(url, 302);
   }
   // HEAD/prefetch from link scanners still counts here; Outlook Safe Links and similar can add false clicks.
   try {
