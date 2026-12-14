@@ -27,11 +27,35 @@ const CONCURRENCY = 5;
 /** Time per user per cron run. */
 const RUN_BUDGET_MS = 12_000;
 
+/**
+ * Gmail allows 15,000 quota units per user per minute (a message fetch costs 5). Each batch of
+ * CONCURRENCY messages (2 fetches each) takes at least this long, so syncing stays near 7,500/minute
+ * and leaves room for the Inbox page and the 5-minute sync.
+ */
+const MIN_BATCH_MS = 400;
+
+/** Gmail's per-minute quota was used up. The import page waits a minute and carries on. */
+export class GmailRateLimited extends Error {}
+
+const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+const isRateLimit = (status: number, message: string) => status === 429 || (status === 403 && /quota|rate ?limit/i.test(message));
+
 async function gmailGet<T>(token: string, path: string): Promise<T> {
-  const res = await fetch(`${GMAIL}${path}`, { headers: { authorization: `Bearer ${token}` } });
-  const json = (await res.json()) as T & { error?: { message?: string } };
-  if (!res.ok) throw new Error(`Gmail error: ${json.error?.message ?? res.status}`);
-  return json;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${GMAIL}${path}`, { headers: { authorization: `Bearer ${token}` } });
+    const json = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } };
+    if (res.ok) return json;
+    const message = json.error?.message ?? String(res.status);
+    if (isRateLimit(res.status, message)) {
+      // Short waits first; if the minute's quota is really gone, let the caller pause and resume.
+      if (attempt < 2) {
+        await sleep(2000 * (attempt + 1) + Math.random() * 500);
+        continue;
+      }
+      throw new GmailRateLimited("Gmail's per-minute limit was reached.");
+    }
+    throw new Error(`Gmail error: ${message}`);
+  }
 }
 
 /** All message ids matching a Gmail search, newest first (up to `max`). */
@@ -176,7 +200,7 @@ async function logMessages(user: SyncUser, token: string, ids: string[], deadlin
   // A few at a time (well inside Gmail's per-user quota), in order, so lastAt is where to resume.
   for (let i = 0; i < todo.length; i += CONCURRENCY) {
     if (i > 0 && Date.now() > deadline) return { logged, lastAt, finished: false };
-    const times = await Promise.all(todo.slice(i, i + CONCURRENCY).map(one));
+    const [times] = await Promise.all([Promise.all(todo.slice(i, i + CONCURRENCY).map(one)), sleep(MIN_BATCH_MS)]);
     lastAt = times[times.length - 1];
   }
   return { logged, lastAt, finished: true };
@@ -270,8 +294,16 @@ export async function backfillGmailHistory(user: SyncUser, cursor: string, budge
     }
     const qs = new URLSearchParams({ q: contactQuery(email), maxResults: "100" });
     if (pageToken) qs.set("pageToken", pageToken);
-    const page = await gmailGet<{ messages?: { id: string }[]; nextPageToken?: string }>(token, `/messages?${qs}`);
-    const r = await logMessages(user, token, (page.messages ?? []).map((m) => m.id), deadline);
+    let page: { messages?: { id: string }[]; nextPageToken?: string };
+    let r: Awaited<ReturnType<typeof logMessages>>;
+    try {
+      page = await gmailGet(token, `/messages?${qs}`);
+      r = await logMessages(user, token, (page.messages ?? []).map((m) => m.id), deadline);
+    } catch (e) {
+      // Out of Gmail quota for this minute: hand back where we are, so the page can wait and resume here.
+      if (e instanceof GmailRateLimited) return { done: false, cursor: `${offset}${pageToken ? `|${pageToken}` : ""}`, count: offset - start, total: n, logged, rateLimited: true };
+      throw e;
+    }
     logged += r.logged;
     // Out of time partway through a page: the next call repeats it, skipping what's already logged.
     if (!r.finished) break;
@@ -282,5 +314,5 @@ export async function backfillGmailHistory(user: SyncUser, cursor: string, budge
     }
   }
   const done = offset >= n;
-  return { done, cursor: done ? "" : `${offset}${pageToken ? `|${pageToken}` : ""}`, count: offset - start, total: n, logged };
+  return { done, cursor: done ? "" : `${offset}${pageToken ? `|${pageToken}` : ""}`, count: offset - start, total: n, logged, rateLimited: false };
 }
