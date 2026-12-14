@@ -2,6 +2,7 @@ import { and, arrayContains, asc, inArray, desc, eq, gte, ilike, isNull, or, sql
 import { db, schema } from "@/db";
 import { isMissingTable } from "@/lib/contact-options";
 import { fullName } from "@/lib/format";
+import { activeFilters, NONE, type PeopleFilters } from "@/lib/people-filters";
 import { CLOSED_CATEGORIES, closedCategory, type ClosedCategoryKey } from "@/lib/goals";
 
 const { contacts, deals, stages, activities, users } = schema;
@@ -211,6 +212,8 @@ export type ContactListOpts = {
   group?: string;
   page?: number;
   per?: number;
+  /** The Filters panel (Tags / Deal stage / Source rules). */
+  filters?: PeopleFilters;
 };
 
 /** Window presets used by the Create date and Last activity date filters. */
@@ -261,6 +264,40 @@ export async function listContacts(opts: ContactListOpts) {
   else if (opts.source) conds.push(eq(contacts.leadSource, opts.source));
   if (opts.group === "none") conds.push(sql`cardinality(${contacts.groups}) = 0`);
   else if (opts.group) conds.push(arrayContains(contacts.groups, [opts.group]));
+  const f = opts.filters;
+  if (f) {
+    const on = activeFilters(f);
+    if (on.tags) {
+      const tagArr = sql`array[${sql.join(f.tags.map((t) => sql`${t}`), sql`, `)}]::text[]`;
+      if (f.tagMode === "notempty") conds.push(sql`cardinality(${contacts.groups}) > 0`);
+      else if (f.tagMode === "empty") conds.push(sql`cardinality(${contacts.groups}) = 0`);
+      else if (f.tagMode === "any") conds.push(sql`${contacts.groups} && ${tagArr}`);
+      else if (f.tagMode === "none") conds.push(sql`not (${contacts.groups} && ${tagArr})`);
+    }
+    if (on.ds) {
+      // A person's deals: ones they're the main contact on, plus ones they're linked to.
+      const hasDeal = (stageFilter?: ReturnType<typeof sql>) =>
+        sql`exists (select 1 from ${deals} d where (d.contact_id = ${contacts.id} or d.id in (select dc.deal_id from deal_contacts dc where dc.contact_id = ${contacts.id}))${stageFilter ? sql` and ${stageFilter}` : sql``})`;
+      const inStages = f.ds.length ? sql`d.stage_id in (${sql.join(f.ds.map((id) => sql`${id}::uuid`), sql`, `)})` : undefined;
+      if (f.dsMode === "notempty") conds.push(hasDeal());
+      else if (f.dsMode === "empty") conds.push(sql`not ${hasDeal()}`);
+      else if (f.dsMode === "include" && inStages) conds.push(hasDeal(inStages));
+      else if (f.dsMode === "exclude" && inStages) conds.push(sql`not ${hasDeal(inStages)}`);
+    }
+    if (on.src) {
+      const named = f.src.filter((v) => v !== NONE);
+      const wantsNone = f.src.includes(NONE);
+      const inNamed = named.length ? inArray(contacts.leadSource, named) : undefined;
+      if (f.srcMode === "include") conds.push(or(inNamed, wantsNone ? isNull(contacts.leadSource) : undefined) ?? sql`false`);
+      else {
+        // Exclude: blank sources stay unless "<unspecified>" is excluded too.
+        const keep = [];
+        if (inNamed) keep.push(or(isNull(contacts.leadSource), sql`not ${inNamed}`));
+        if (wantsNone) keep.push(sql`${contacts.leadSource} is not null`);
+        conds.push(and(...keep)!);
+      }
+    }
+  }
   const where = conds.length ? and(...conds) : undefined;
   const [rows, [{ count }]] = await Promise.all([
     db
