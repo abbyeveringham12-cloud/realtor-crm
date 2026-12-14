@@ -28,15 +28,17 @@ export type Confidential = { expiresAt: Date; passcodePhone: string | null };
 
 /** The CRM's public address, for tracking links in emails (Netlify sets URL in production). */
 export async function appBaseUrl() {
-  const env = process.env.URL || process.env.AUTH_URL?.replace(/\/api\/auth\/?$/, "");
-  if (env) return env.replace(/\/$/, "");
+  // The address the request came in on first: Netlify's URL env var can name another address for the site,
+  // which shows Netlify's 404 page for tracked links and pixels. Env is the fallback (no request, e.g. scripts).
   try {
     const h = await headers();
     const host = h.get("x-forwarded-host") ?? h.get("host");
-    return host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : null;
+    if (host && !/^(localhost|127\.|0\.0\.0\.0)/.test(host)) return `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
   } catch {
-    return null;
+    // not in a request
   }
+  const env = process.env.URL || process.env.AUTH_URL?.replace(/\/api\/auth\/?$/, "");
+  return env ? env.replace(/\/$/, "") : null;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
