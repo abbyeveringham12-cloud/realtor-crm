@@ -116,7 +116,7 @@ export function RecipientPicker({
           )}
         >
           {groups.map((g) => (
-            <Bubble key={g} label={`${groupLabel(g, groupOptions)} (group)`} tone="group" onRemove={() => onGroups(groups.filter((x) => x !== g))} />
+            <Bubble key={g} label={`${groupLabel(g, groupOptions)} (tag)`} tone="group" onRemove={() => onGroups(groups.filter((x) => x !== g))} />
           ))}
           {stages.map((st) => (
             <Bubble key={st.id} label={`${st.label} (deal stage)`} tone="group" onRemove={() => onStages(stages.filter((x) => x.id !== st.id))} />
@@ -221,10 +221,10 @@ export function RecipientPicker({
 
       <div ref={groupRef} className="relative shrink-0">
         <button type="button" onClick={() => setGroupsOpen((o) => !o)} className="flex h-[42px] items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium hover:border-brand-500">
-          Groups <Caret />
+          Tags <Caret />
         </button>
         {groupsOpen && (
-          <ul className="absolute right-0 z-40 mt-1 w-60 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+          <ul className="absolute right-0 z-40 mt-1 max-h-80 w-60 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
             {groupOptions.map((g) => {
               const on = groups.includes(g.value);
               return (
@@ -243,7 +243,7 @@ export function RecipientPicker({
                 </li>
               );
             })}
-            <li className="border-t border-slate-100 px-4 pt-2 pb-1 text-xs text-slate-400">Change who&apos;s in a group from the Groups field on Contacts.</li>
+            <li className="border-t border-slate-100 px-4 pt-2 pb-1 text-xs text-slate-400">Change who&apos;s tagged from the Tags field on People.</li>
           </ul>
         )}
       </div>

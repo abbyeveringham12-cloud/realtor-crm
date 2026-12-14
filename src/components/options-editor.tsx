@@ -7,16 +7,40 @@ import { addContactOption, contactOptionUsage, removeContactOption, renameContac
 
 const WORDS: Record<OptionKind, { title: string; one: string; removeNote: (n: number) => string }> = {
   group: {
-    title: "Edit groups",
-    one: "group",
-    removeNote: (n) => (n ? `${n} ${n === 1 ? "contact" : "contacts"} will leave this group.` : "No contacts are in this group."),
+    title: "Edit tags",
+    one: "tag",
+    removeNote: (n) => (n ? `${n} ${n === 1 ? "contact" : "contacts"} will lose this tag.` : "No contacts have this tag."),
   },
   lead_source: {
     title: "Edit lead sources",
     one: "lead source",
     removeNote: (n) => (n ? `${n} ${n === 1 ? "contact uses" : "contacts use"} it and will go back to blank.` : "No contacts use it."),
   },
+  lead_status: {
+    title: "Edit stages",
+    one: "stage",
+    removeNote: (n) => (n ? `${n} ${n === 1 ? "contact is" : "contacts are"} in this stage and will go back to blank.` : "No contacts are in this stage."),
+  },
 };
+
+/** Round "+" button that opens the list editor with the "New …" box ready to type in. */
+export function AddOptionButton({ kind, options, editable }: { kind: OptionKind; options: EditableOption[]; editable: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex size-5 items-center justify-center rounded-full bg-brand-600 text-white hover:bg-brand-700"
+        title={`Add a new ${WORDS[kind].one}`}
+        aria-label={`Add a new ${WORDS[kind].one}`}
+      >
+        <svg viewBox="0 0 20 20" className="size-3" fill="currentColor" aria-hidden><path d="M10 4a1 1 0 011 1v4h4a1 1 0 110 2h-4v4a1 1 0 11-2 0v-4H5a1 1 0 110-2h4V5a1 1 0 011-1z" /></svg>
+      </button>
+      {open && <OptionsEditor kind={kind} options={options} editable={editable} focusAdd onClose={() => setOpen(false)} />}
+    </>
+  );
+}
 
 /** Small pencil button that opens the editor for the Groups or Lead source list. */
 export function EditOptionsButton({ kind, options, editable }: { kind: OptionKind; options: EditableOption[]; editable: boolean }) {
@@ -37,7 +61,7 @@ export function EditOptionsButton({ kind, options, editable }: { kind: OptionKin
   );
 }
 
-function OptionsEditor({ kind, options, editable, onClose }: { kind: OptionKind; options: EditableOption[]; editable: boolean; onClose: () => void }) {
+function OptionsEditor({ kind, options, editable, onClose, focusAdd }: { kind: OptionKind; options: EditableOption[]; editable: boolean; onClose: () => void; focusAdd?: boolean }) {
   const router = useRouter();
   const words = WORDS[kind];
   const [list, setList] = useState(options);
@@ -92,7 +116,7 @@ function OptionsEditor({ kind, options, editable, onClose }: { kind: OptionKind;
           <p className="px-5 py-4 text-sm text-slate-600">This list can be edited once the database update for it has been run. Ask Claude to run it.</p>
         ) : (
           <>
-            <p className="px-5 pt-3 text-xs text-slate-500">Click a name to rename it. Changes save on their own.</p>
+            <p className="px-5 pt-3 text-xs text-slate-500">Click a name to rename it. Changes save on their own.{kind === "lead_status" && " Built-in stages can't be renamed or removed."}</p>
             <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
               {list.map((o) => (
                 <li key={o.id ?? o.value}>
@@ -122,7 +146,7 @@ function OptionsEditor({ kind, options, editable, onClose }: { kind: OptionKind;
                   add();
                 }}
               >
-                <input ref={addRef} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder={`New ${words.one}`} aria-label={`New ${words.one}`} className="input flex-1" />
+                <input ref={addRef} autoFocus={focusAdd} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder={`New ${words.one}`} aria-label={`New ${words.one}`} className="input flex-1" />
                 <button className="btn-primary shrink-0" disabled={pending}>+ Add</button>
               </form>
               {error && <p className="mt-2 text-sm text-red-600">{error}</p>}

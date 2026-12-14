@@ -229,7 +229,7 @@ function EnrollPanel({ sequenceId, kind, groupOptions, onDone }: { sequenceId: s
   return (
     <div className="mb-4 space-y-2 rounded-xl border border-brand-100 bg-brand-50/50 p-4">
       <RecipientPicker kind={kind} contacts={contacts} groups={groups} stages={stages} onContacts={setContacts} onGroups={setGroups} onStages={setStages} groupOptions={groupOptions} />
-      <p className="text-xs text-slate-500">Type a name, or add a whole group or deal stage. People already in this sequence are skipped.</p>
+      <p className="text-xs text-slate-500">Type a name, or add a whole tag or deal stage. People already in this sequence are skipped.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={pending || (!contacts.length && !groups.length && !stages.length)} onClick={go} className="btn-primary rounded-full px-4 py-1 text-sm disabled:opacity-50">
           {pending ? "Enrolling…" : "Enroll"}

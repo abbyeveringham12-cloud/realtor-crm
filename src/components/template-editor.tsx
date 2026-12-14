@@ -335,7 +335,7 @@ function BulkSend({
               </label>
             </>
           )}
-          {!hasRecipients && <span className="text-slate-500">Add contacts{kind === "email" ? ", email addresses" : ""}, a group or a deal stage in To to send this.</span>}
+          {!hasRecipients && <span className="text-slate-500">Add contacts{kind === "email" ? ", email addresses" : ""}, a tag or a deal stage in To to send this.</span>}
           {err && <span className="text-red-600">{err}</span>}
         </div>
       ) : phase.step === "confirm" ? (

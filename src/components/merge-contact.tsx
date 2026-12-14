@@ -123,7 +123,7 @@ function MergeDialog({ contactId, onClose }: { contactId: string; onClose: () =>
               {goneRec && keepRec && (
                 <div className="rounded-lg bg-amber-50 p-3 text-sm text-slate-700">
                   <p>
-                    <b>{goneRec.name}</b>&rsquo;s emails, texts, calls, notes, tasks, deals and agreements move to <b>{keepRec.name}</b>. Groups are combined and any blank
+                    <b>{goneRec.name}</b>&rsquo;s emails, texts, calls, notes, tasks, deals and agreements move to <b>{keepRec.name}</b>. Tags are combined and any blank
                     fields are filled in. Then {goneRec.name}&rsquo;s separate record is deleted.
                   </p>
                   <p className="mt-1 text-xs text-slate-500">This can&rsquo;t be undone. Details that differ (like a second email) are saved in a note on the timeline.</p>

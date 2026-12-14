@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { LEAD_STATUSES, leadStatusLabel } from "@/components/contact-form";
+import { leadStatusLabel } from "@/components/contact-form";
+import { AddOptionButton } from "@/components/options-editor";
 import { getContactOptions, toGroupOptions } from "@/lib/contact-options";
 import { HScroll } from "@/components/h-scroll";
 import { GroupsSelect } from "@/components/groups-select";
@@ -17,7 +18,6 @@ export const dynamic = "force-dynamic";
 
 type SP = { q?: string; owner?: string; created?: string; activity?: string; status?: string; source?: string; group?: string; page?: string; per?: string };
 
-const STATUS_OPTIONS = LEAD_STATUSES.map((s) => ({ value: s, label: leadStatusLabel(s) }));
 
 export default async function ContactsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -28,6 +28,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   ]);
   const SOURCE_OPTIONS = lists.leadSources.map((s) => ({ value: s.value, label: s.label }));
   const GROUP_OPTIONS = toGroupOptions(lists);
+  const STATUS_OPTIONS = lists.stages.map((s) => ({ value: s.value, label: leadStatusLabel(s.value) }));
   const pages = Math.max(1, Math.ceil(count / pageSize));
 
   /** Same URL with some params changed; changing a filter goes back to page 1. */
@@ -106,9 +107,18 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           />
           <FilterMenu label="Created" options={opts("created", windows)} />
           <FilterMenu label="Last activity" options={opts("activity", windows)} />
-          <FilterMenu label="Stage" options={opts("status", STATUS_OPTIONS, "No stage")} />
-          <FilterMenu label="Source" options={opts("source", SOURCE_OPTIONS, "No source")} />
-          <FilterMenu label="Groups" options={opts("group", GROUP_OPTIONS, "No group")} />
+          <span className="flex items-center gap-0.5">
+            <FilterMenu label="Stage" options={opts("status", STATUS_OPTIONS, "No stage")} />
+            <AddOptionButton kind="lead_status" options={lists.stages} editable={lists.editable} />
+          </span>
+          <span className="flex items-center gap-0.5">
+            <FilterMenu label="Source" options={opts("source", SOURCE_OPTIONS, "No source")} />
+            <AddOptionButton kind="lead_source" options={lists.leadSources} editable={lists.editable} />
+          </span>
+          <span className="flex items-center gap-0.5">
+            <FilterMenu label="Tags" options={opts("group", GROUP_OPTIONS, "No tags")} />
+            <AddOptionButton kind="group" options={lists.groups} editable={lists.editable} />
+          </span>
           {filtered && (
             <Link href="/contacts" className="text-sm text-brand-700 hover:underline">
               Clear filters
@@ -130,7 +140,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                 <th>Stage</th>
                 <th>Message</th>
                 <th>Source</th>
-                <th>Groups</th>
+                <th>Tags</th>
                 <th>Created ↓</th>
                 <th>First deal</th>
               </tr>
