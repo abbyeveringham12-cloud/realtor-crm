@@ -31,7 +31,7 @@ const text = (name: keyof Contact, label: string, c?: Contact, type = "text") =>
   </div>
 );
 
-export function ContactFields({ contact: c, leadSources = LEAD_SOURCES }: { contact?: Contact; leadSources?: string[] }) {
+export function ContactFields({ contact: c, leadSources = LEAD_SOURCES, stages = LEAD_STATUSES }: { contact?: Contact; leadSources?: string[]; stages?: string[] }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
@@ -46,7 +46,7 @@ export function ContactFields({ contact: c, leadSources = LEAD_SOURCES }: { cont
           <label className="label" htmlFor="leadStatus">Stage</label>
           <select id="leadStatus" name="leadStatus" defaultValue={c?.leadStatus ?? "Lead"} className="input">
             <option value="">—</option>
-            {LEAD_STATUSES.map((s) => (
+            {stages.map((s) => (
               <option key={s} value={s}>{leadStatusLabel(s)}</option>
             ))}
           </select>

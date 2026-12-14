@@ -4,7 +4,7 @@ import { Avatar } from "@/components/avatar";
 import { emailAvatarUrl } from "@/lib/avatar-url";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { LEAD_STATUSES, LIFECYCLE_LABELS, LIFECYCLE_STAGES, leadStatusLabel } from "@/components/contact-form";
+import { LIFECYCLE_LABELS, LIFECYCLE_STAGES, leadStatusLabel } from "@/components/contact-form";
 import { AutoField } from "@/components/auto-field";
 import { EditOptionsButton } from "@/components/options-editor";
 import { MergeContactButton } from "@/components/merge-contact";
@@ -59,8 +59,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
         .limit(20)
     : [];
   const stageOptions = [
-    ...LEAD_STATUSES.map((s) => ({ value: s, label: leadStatusLabel(s) })),
-    ...(c.leadStatus && !LEAD_STATUSES.includes(c.leadStatus) ? [{ value: c.leadStatus, label: leadStatusLabel(c.leadStatus) }] : []),
+    ...lists.stages.map((s) => ({ value: s.value, label: leadStatusLabel(s.value) })),
+    ...(c.leadStatus && !lists.stages.some((s) => s.value === c.leadStatus) ? [{ value: c.leadStatus, label: leadStatusLabel(c.leadStatus) }] : []),
   ];
   const ctx = await recordContext({ contact: c, deals: deals.map((d) => ({ id: d.id, name: d.name })) });
 
@@ -117,7 +117,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
             <div className="space-y-1.5">
               <AutoField label="First name" value={c.firstName} save={field("firstName")} />
               <AutoField label="Last name" value={c.lastName} save={field("lastName")} />
-              <AutoField label="Stage" type="select" value={c.leadStatus} save={field("leadStatus")} options={stageOptions} emptyLabel="--" />
+              <AutoField label="Stage" type="select" value={c.leadStatus} save={field("leadStatus")} options={stageOptions} emptyLabel="--" labelAction={<EditOptionsButton kind="lead_status" options={lists.stages} editable={lists.editable} />} />
               <AutoField label="Assigned to" type="select" value={c.ownerId} save={field("ownerId")} options={users.map((u) => ({ value: u.id, label: u.name }))} emptyLabel="Unassigned" />
               <AutoField
                 label="Source"
@@ -137,7 +137,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
                   <EditOptionsButton kind="group" options={lists.groups} editable={lists.editable} />
                 </div>
                 <div className="group -mx-1 min-w-0">
-                  <GroupsSelect contactId={c.id} value={c.groups} options={toGroupOptions(lists)} />
+                  <GroupsSelect contactId={c.id} value={c.groups} options={toGroupOptions(lists)} showPlus />
                 </div>
               </div>
             </div>

@@ -224,7 +224,7 @@ export function SequenceEditor({
         </div>
         <p className="mb-4 text-xs text-slate-500">
           Fields fill in for each person. Add a fallback after a bar for when it&apos;s blank, e.g. <code className="rounded bg-slate-100 px-1">{"{first_name|there}"}</code>.
-          {noFirstNameGroups.length > 0 && " Contacts in the groups listed under noFirstNameGroups in brand.config.ts never get their first name (the fallback is used)."}
+          {noFirstNameGroups.length > 0 && " Contacts with the tags listed under noFirstNameGroups in brand.config.ts never get their first name (the fallback is used)."}
         </p>
 
         <ol className="space-y-0">

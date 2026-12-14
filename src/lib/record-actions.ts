@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { linkActivitiesByPhone } from "@/lib/contact-links";
 import { isMissingTable, type OptionKind } from "@/lib/contact-options";
+import { LEAD_STATUSES } from "@/components/contact-form";
 import { fullName } from "@/lib/format";
 import { normalizePhone } from "@/lib/phone";
 import { currentUser } from "@/lib/session";
@@ -153,7 +154,7 @@ export async function saveDealField(dealId: string, field: DealField, raw: strin
 // ---------------------------------------------------------------------------------------------------
 // Editable Groups and Lead source lists.
 
-type OptionResult = { ok: true } | { ok: false; error: string };
+type OptionResult = { ok: true; value?: string } | { ok: false; error: string };
 const NEEDS_UPDATE = "The database needs a quick update before these lists can be edited.";
 
 const slug = (v: string) =>
@@ -181,11 +182,12 @@ async function guard(fn: () => Promise<OptionResult>): Promise<OptionResult> {
 
 export async function addContactOption(kind: OptionKind, rawLabel: string): Promise<OptionResult> {
   return guard(async () => {
-    if (kind !== "group" && kind !== "lead_source") return { ok: false, error: "Unknown list." };
+    if (kind !== "group" && kind !== "lead_source" && kind !== "lead_status") return { ok: false, error: "Unknown list." };
     const label = clean(rawLabel, 60);
     if (!label) return { ok: false, error: "Type a name first." };
     const existing = await db.select().from(contactOptions).where(eq(contactOptions.kind, kind));
-    if (existing.some((o) => o.label.toLowerCase() === label.toLowerCase())) return { ok: false, error: `"${label}" is already on the list.` };
+    const builtIn = kind === "lead_status" ? LEAD_STATUSES : [];
+    if ([...existing.map((o) => o.label), ...builtIn].some((l) => l.toLowerCase() === label.toLowerCase())) return { ok: false, error: `"${label}" is already on the list.` };
     let value = kind === "group" ? slug(label) : label;
     if (kind === "group") {
       const taken = new Set(existing.map((o) => o.value));
@@ -194,7 +196,7 @@ export async function addContactOption(kind: OptionKind, rawLabel: string): Prom
     const position = existing.reduce((m, o) => Math.max(m, o.position), -1) + 1;
     await db.insert(contactOptions).values({ kind, value, label, position });
     revalidateLists();
-    return { ok: true };
+    return { ok: true, value };
   });
 }
 
@@ -211,9 +213,10 @@ export async function renameContactOption(id: string, rawLabel: string): Promise
       .where(and(eq(contactOptions.kind, opt.kind), ne(contactOptions.id, id), sql`lower(${contactOptions.label}) = ${label.toLowerCase()}`));
     if (clash) return { ok: false, error: `"${label}" is already on the list.` };
     await db.transaction(async (tx) => {
-      if (opt.kind === "lead_source") {
-        // Contacts store the lead source text itself, so move them to the new name.
-        await tx.update(contacts).set({ leadSource: label, updatedAt: new Date() }).where(eq(contacts.leadSource, opt.value));
+      if (opt.kind === "lead_source" || opt.kind === "lead_status") {
+        // Contacts store the source / stage text itself, so move them to the new name.
+        if (opt.kind === "lead_source") await tx.update(contacts).set({ leadSource: label, updatedAt: new Date() }).where(eq(contacts.leadSource, opt.value));
+        else await tx.update(contacts).set({ leadStatus: label, updatedAt: new Date() }).where(eq(contacts.leadStatus, opt.value));
         await tx.update(contactOptions).set({ value: label, label, updatedAt: new Date() }).where(eq(contactOptions.id, id));
       } else {
         await tx.update(contactOptions).set({ label, updatedAt: new Date() }).where(eq(contactOptions.id, id));
@@ -229,7 +232,8 @@ export async function contactOptionUsage(id: string): Promise<number> {
   await requireUser();
   const [opt] = await db.select().from(contactOptions).where(eq(contactOptions.id, id));
   if (!opt) return 0;
-  const where = opt.kind === "group" ? sql`${opt.value} = any(${contacts.groups})` : eq(contacts.leadSource, opt.value);
+  const where =
+    opt.kind === "group" ? sql`${opt.value} = any(${contacts.groups})` : opt.kind === "lead_status" ? eq(contacts.leadStatus, opt.value) : eq(contacts.leadSource, opt.value);
   const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(contacts).where(where);
   return Number(row?.n ?? 0);
 }
@@ -245,6 +249,8 @@ export async function removeContactOption(id: string): Promise<OptionResult> {
           .update(contacts)
           .set({ groups: sql`array_remove(${contacts.groups}, ${opt.value})`, updatedAt: new Date() })
           .where(sql`${opt.value} = any(${contacts.groups})`);
+      } else if (opt.kind === "lead_status") {
+        await tx.update(contacts).set({ leadStatus: null, updatedAt: new Date() }).where(eq(contacts.leadStatus, opt.value));
       } else {
         await tx.update(contacts).set({ leadSource: null, updatedAt: new Date() }).where(eq(contacts.leadSource, opt.value));
       }
