@@ -36,18 +36,40 @@ export const checkLinkSignature = (activityId: string, url: string, sig: string)
 const escAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 const unescAttr = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
+export const trackedLinkUrl = (activityId: string, url: string, baseUrl: string) =>
+  `${baseUrl.replace(/\/$/, "")}/api/t/c/${trackingToken(activityId)}?u=${encodeURIComponent(url)}&s=${linkSignature(activityId, url)}`;
+export const openPixelUrl = (activityId: string, baseUrl: string) => `${baseUrl.replace(/\/$/, "")}/api/t/o/${trackingToken(activityId)}.gif`;
+
 /** Rewrite http(s) links to go through the click tracker and append the open pixel. */
 export function addEmailTracking(html: string, activityId: string, baseUrl: string) {
   const base = baseUrl.replace(/\/$/, "");
-  const token = trackingToken(activityId);
   const tracked = html.replace(/(<a\b[^>]*?\bhref\s*=\s*)(["'])(.*?)\2/gi, (whole, pre: string, _q: string, raw: string) => {
     const url = unescAttr(raw.trim());
     if (!/^https?:\/\//i.test(url) || url.startsWith(`${base}/api/t/`)) return whole;
-    const href = `${base}/api/t/c/${token}?u=${encodeURIComponent(url)}&s=${linkSignature(activityId, url)}`;
-    return `${pre}"${escAttr(href)}"`;
+    return `${pre}"${escAttr(trackedLinkUrl(activityId, url, base))}"`;
   });
-  const pixel = `<img src="${base}/api/t/o/${token}.gif" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0" />`;
+  const pixel = `<img src="${openPixelUrl(activityId, base)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0" />`;
   return `${tracked}${pixel}`;
+}
+
+/** The CRM email (activity id) whose open pixel is in this HTML, e.g. one sent from Gmail with the Chrome extension. */
+export function trackedActivityIn(html: string | null | undefined): string | null {
+  const m = html?.match(/\/api\/t\/o\/([0-9a-f-]{36}\.[A-Za-z0-9_-]+)\.gif/);
+  return m ? readTrackingToken(m[1]!) : null;
+}
+
+/** Take the open pixel out and point tracked links back at their real address (for showing the email on the timeline). */
+export function stripEmailTracking(html: string) {
+  return html
+    .replace(/<img\b[^>]*\/api\/t\/o\/[^>]*>/gi, "")
+    .replace(/(\bhref\s*=\s*)(["'])([^"']*\/api\/t\/c\/[^"']*)\2/gi, (whole, pre: string, q: string, raw: string) => {
+      try {
+        const u = new URL(unescAttr(raw)).searchParams.get("u");
+        return u && /^https?:\/\//i.test(u) ? `${pre}${q}${escAttr(u)}${q}` : whole;
+      } catch {
+        return whole;
+      }
+    });
 }
 
 /** Ignore loads in the first few seconds after sending (Gmail fetching its own copy, previews). */

@@ -59,6 +59,8 @@ export const users = pgTable("users", {
   passwordResetExpires: timestamp("password_reset_expires", { withTimezone: true }),
   /** Settings > Texting: the Quo number (phone number id, PN...) this person texts from. Null = the main line. */
   quoPhoneNumberId: text("quo_phone_number_id"),
+  /** SHA-256 of the key the Gmail tracker Chrome extension sends (Settings > Gmail). Null = no extension key. */
+  extensionKeyHash: text("extension_key_hash").unique(),
   ...timestamps,
 });
 
