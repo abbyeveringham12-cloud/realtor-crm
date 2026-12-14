@@ -1,10 +1,10 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { setContactGroups } from "@/lib/actions";
 import { CONTACT_GROUPS, type GroupOption } from "@/lib/groups";
-import { Caret, useOutsideClose } from "./menu";
+import { Caret, SearchBox, useCloseOnPageScroll, useOutsideClose } from "./menu";
 
 /** Pick a contact's groups. Each tick saves right away. */
 export function GroupsSelect({
@@ -26,17 +26,12 @@ export function GroupsSelect({
   const ref = useOutsideClose(open, () => setOpen(false));
   useEffect(() => setCurrent(value), [value]);
 
-  // The menu floats above tables so their scroll area doesn't clip it; close it on scroll.
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setOpen(false);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
+  const [q, setQ] = useState("");
+  const menuRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setOpen(false), []);
+  // The menu floats above tables so their scroll area doesn't clip it; close it when the page (not the list) scrolls.
+  useCloseOnPageScroll(open, closeMenu, menuRef);
+  const shown = options.filter((g) => g.label.toLowerCase().includes(q.toLowerCase()));
 
   const toggle = (g: string) => {
     const next = current.includes(g) ? current.filter((x) => x !== g) : [...current, g];
@@ -50,9 +45,10 @@ export function GroupsSelect({
         type="button"
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
-          const top = r.bottom + 220 > window.innerHeight ? Math.max(8, r.top - 220) : r.bottom + 4;
+          const top = r.bottom + 340 > window.innerHeight ? Math.max(8, r.top - 340) : r.bottom + 4;
           const left = align === "right" ? Math.max(8, r.right - 224) : Math.min(r.left, window.innerWidth - 232);
           setPos({ top, left });
+          setQ("");
           setOpen((o) => !o);
         }}
         className={clsx(
@@ -76,14 +72,18 @@ export function GroupsSelect({
         <span className="text-slate-400 opacity-0 group-hover:opacity-100"><Caret /></span>
       </button>
       {open && pos && (
-        <div style={{ top: pos.top, left: pos.left }} className="fixed z-40 w-56 rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
-          {options.length === 0 && <p className="px-4 py-2 text-slate-400">No groups yet.</p>}
-          {options.map((g) => (
-            <label key={g.value} className="flex cursor-pointer items-center gap-2 px-4 py-2 hover:bg-slate-100">
-              <input type="checkbox" checked={current.includes(g.value)} onChange={() => toggle(g.value)} className="size-4 accent-[#06403f]" />
-              {g.label}
-            </label>
-          ))}
+        <div ref={menuRef} style={{ top: pos.top, left: pos.left }} className="fixed z-40 w-56 rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
+          {options.length > 0 && <SearchBox value={q} onChange={setQ} />}
+          <div className="max-h-64 overflow-y-auto overscroll-contain">
+            {options.length === 0 && <p className="px-4 py-2 text-slate-400">No groups yet.</p>}
+            {options.length > 0 && shown.length === 0 && <p className="px-4 py-2 text-slate-400">No matches</p>}
+            {shown.map((g) => (
+              <label key={g.value} className="flex cursor-pointer items-center gap-2 px-4 py-2 hover:bg-slate-100">
+                <input type="checkbox" checked={current.includes(g.value)} onChange={() => toggle(g.value)} className="size-4 accent-[#06403f]" />
+                {g.label}
+              </label>
+            ))}
+          </div>
           <p className="border-t border-slate-100 px-4 pt-2 pb-1 text-xs text-slate-400">{pending ? "Saving…" : "Saves automatically"}</p>
         </div>
       )}

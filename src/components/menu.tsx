@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { setContactField } from "@/lib/actions";
 
 export function useOutsideClose(open: boolean, close: () => void) {
@@ -23,13 +23,36 @@ export function useOutsideClose(open: boolean, close: () => void) {
   return ref;
 }
 
-function SearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+/** Close a floating (position: fixed) menu when the page scrolls or resizes, but not when the menu's own list scrolls. */
+export function useCloseOnPageScroll(open: boolean, close: () => void, menu: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = (e: Event) => {
+      if (menu.current && e.target instanceof Node && menu.current.contains(e.target)) return;
+      close();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open, close, menu]);
+}
+
+export function SearchBox({ value, onChange, onEnter }: { value: string; onChange: (v: string) => void; onEnter?: () => void }) {
   return (
     <div className="p-2">
       <input
         autoFocus
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && onEnter) {
+            e.preventDefault();
+            onEnter();
+          }
+        }}
         placeholder="Search"
         className="w-full rounded-full border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-brand-500"
       />
@@ -129,17 +152,10 @@ export function InlineSelect({
   const [pending, start] = useTransition();
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const ref = useOutsideClose(open, () => setOpen(false));
-  // The menu floats above the table so the table's scroll area doesn't clip it; close it on scroll.
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setOpen(false);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
+  // The menu floats above the table so the table's scroll area doesn't clip it; close it when the page scrolls.
+  const menuRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setOpen(false), []);
+  useCloseOnPageScroll(open, closeMenu, menuRef);
   const label = options.find((o) => o.value === current)?.label ?? current;
   const shown = options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase()));
   const pick = (v: string | null) => {
@@ -168,9 +184,9 @@ export function InlineSelect({
         <span className="text-slate-400 opacity-0 group-hover:opacity-100"><Caret /></span>
       </button>
       {open && pos && (
-        <div style={{ top: pos.top, left: pos.left }} className="fixed z-40 w-56 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
-          <SearchBox value={q} onChange={setQ} />
-          <ul className="max-h-64 overflow-y-auto">
+        <div ref={menuRef} style={{ top: pos.top, left: pos.left }} className="fixed z-40 w-56 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+          <SearchBox value={q} onChange={setQ} onEnter={() => shown[0] && pick(shown[0].value)} />
+          <ul className="max-h-64 overflow-y-auto overscroll-contain">
             {shown.map((o) => (
               <li key={o.value}>
                 <button type="button" onClick={() => pick(o.value)} className={clsx("block w-full px-4 py-2 text-left text-sm hover:bg-slate-100", o.value === current && "bg-slate-50 font-medium")}>
