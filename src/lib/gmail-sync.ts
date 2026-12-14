@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { User } from "@/db/schema";
 import { accessToken, hasGmailReadAccess } from "@/lib/gmail";
@@ -22,6 +22,10 @@ const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 const FIRST_SYNC_DAYS = 30;
 /** Messages checked per run, so one run stays well inside the function time limit. */
 const PER_RUN = 150;
+/** Gmail messages fetched at once. */
+const CONCURRENCY = 5;
+/** Time per user per cron run. */
+const RUN_BUDGET_MS = 12_000;
 
 async function gmailGet<T>(token: string, path: string): Promise<T> {
   const res = await fetch(`${GMAIL}${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -109,24 +113,23 @@ async function contactsByEmail(emails: string[]) {
  * Check these Gmail messages and log the ones with a contact on them. Returns how many were logged.
  * Messages already logged (by the CRM or an earlier sync) are skipped without calling Gmail.
  */
-async function logMessages(user: SyncUser, token: string, ids: string[]) {
-  if (!ids.length) return { logged: 0, lastAt: null as Date | null };
+async function logMessages(user: SyncUser, token: string, ids: string[], deadline = Infinity) {
+  if (!ids.length) return { logged: 0, lastAt: null as Date | null, finished: true };
   const known = await db
     .select({ externalId: schema.activities.externalId })
     .from(schema.activities)
     .where(inArray(schema.activities.externalId, ids.map((id) => `gmail:${id}`)));
   const done = new Set(known.map((k) => k.externalId));
   const own = new Set([user.gmailAddress, user.email].filter(Boolean).map((a) => a!.toLowerCase()));
+  const todo = ids.filter((id) => !done.has(`gmail:${id}`));
   let logged = 0;
   let lastAt: Date | null = null;
 
-  for (const id of ids) {
-    if (done.has(`gmail:${id}`)) continue;
+  const one = async (id: string) => {
     const head = await gmailGet<GmailMessage>(token, `/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Date`);
     const at = new Date(Number(head.internalDate) || Date.now());
-    lastAt = at;
     const labels = head.labelIds ?? [];
-    if (labels.includes("DRAFT") || labels.includes("SPAM") || labels.includes("CHAT")) continue;
+    if (labels.includes("DRAFT") || labels.includes("SPAM") || labels.includes("CHAT")) return at;
     const from = addresses(header(head, "From"))[0] ?? "";
     const to = addresses(header(head, "To"));
     const cc = addresses(header(head, "Cc"));
@@ -136,7 +139,7 @@ async function logMessages(user: SyncUser, token: string, ids: string[]) {
     const others = (outbound ? [...to, ...cc] : [from, ...to, ...cc]).filter((a) => a && !own.has(a));
     const byEmail = await contactsByEmail([...new Set(others)]);
     const contactId = others.map((a) => byEmail.get(a)).find(Boolean);
-    if (!contactId) continue;
+    if (!contactId) return at;
 
     const full = await gmailGet<GmailMessage>(token, `/messages/${id}?format=full`);
     const rawHtml = findPart(full.payload, "text/html");
@@ -167,8 +170,16 @@ async function logMessages(user: SyncUser, token: string, ids: string[]) {
       .onConflictDoNothing()
       .returning({ id: schema.activities.id });
     if (row) logged++;
+    return at;
+  };
+
+  // A few at a time (well inside Gmail's per-user quota), in order, so lastAt is where to resume.
+  for (let i = 0; i < todo.length; i += CONCURRENCY) {
+    if (i > 0 && Date.now() > deadline) return { logged, lastAt, finished: false };
+    const times = await Promise.all(todo.slice(i, i + CONCURRENCY).map(one));
+    lastAt = times[times.length - 1];
   }
-  return { logged, lastAt };
+  return { logged, lastAt, finished: true };
 }
 
 /** Pull new mail for one user since their last sync. Oldest first, so a backlog is worked through over several runs. */
@@ -189,9 +200,10 @@ export async function syncUserGmail(user: SyncUser & Pick<User, "gmailSyncedAt">
     rows.forEach((r) => known.add(r.externalId));
   }
   const todo = ids.filter((id) => !known.has(`gmail:${id}`));
-  const { logged, lastAt } = await logMessages(user, token, todo.slice(0, PER_RUN));
+  // Time-boxed, so a big backlog can't run past the function time limit (and then never save progress).
+  const { logged, lastAt, finished } = await logMessages(user, token, todo.slice(0, PER_RUN), started.getTime() + RUN_BUDGET_MS);
   // Caught up: next run starts from now. Otherwise continue after the last message checked.
-  const next = todo.length > PER_RUN && lastAt ? lastAt : started;
+  const next = todo.length <= PER_RUN && finished ? started : (lastAt ?? since);
   await db.update(schema.users).set({ gmailSyncedAt: next }).where(eq(schema.users.id, user.id));
   return { logged };
 }
@@ -220,4 +232,55 @@ export async function syncContactGmail(user: SyncUser, contactId: string) {
   const token = await accessToken(user);
   const ids = await listIds(token, `{from:${email} to:${email} cc:${email}} -in:chats -in:drafts newer_than:1y`, 50);
   return logMessages(user, token, ids);
+}
+
+/** Gmail search for every email with this address on it (any date). */
+const contactQuery = (email: string) => `{from:${email} to:${email} cc:${email} bcc:${email}} -in:chats -in:drafts`;
+const validEmail = (e: string) => /^[^\s@"{}()]+@[^\s@"{}()]+$/.test(e);
+
+/**
+ * Full email history: every contact's emails in the user's Gmail, of any age. Admin > Import runs this
+ * in short calls; `cursor` is "<contact offset>|<Gmail page token>". Already-logged emails are skipped,
+ * so it's safe to run again.
+ */
+export async function backfillGmailHistory(user: SyncUser, cursor: string, budgetMs = 15_000) {
+  const deadline = Date.now() + budgetMs;
+  const token = await accessToken(user);
+  const [offStr, pageStr] = cursor.split("|");
+  let offset = Number(offStr) || 0;
+  let pageToken = pageStr || undefined;
+  const where = and(isNotNull(schema.contacts.email), sql`trim(${schema.contacts.email}) <> ''`);
+  const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.contacts).where(where);
+  const start = offset;
+  let logged = 0;
+
+  while (offset < n && Date.now() < deadline) {
+    const [c] = await db
+      .select({ email: schema.contacts.email })
+      .from(schema.contacts)
+      .where(where)
+      .orderBy(asc(schema.contacts.createdAt), asc(schema.contacts.id))
+      .limit(1)
+      .offset(offset);
+    const email = c?.email?.trim().toLowerCase() ?? "";
+    if (!c || !validEmail(email)) {
+      offset++;
+      pageToken = undefined;
+      continue;
+    }
+    const qs = new URLSearchParams({ q: contactQuery(email), maxResults: "100" });
+    if (pageToken) qs.set("pageToken", pageToken);
+    const page = await gmailGet<{ messages?: { id: string }[]; nextPageToken?: string }>(token, `/messages?${qs}`);
+    const r = await logMessages(user, token, (page.messages ?? []).map((m) => m.id), deadline);
+    logged += r.logged;
+    // Out of time partway through a page: the next call repeats it, skipping what's already logged.
+    if (!r.finished) break;
+    if (page.nextPageToken) pageToken = page.nextPageToken;
+    else {
+      offset++;
+      pageToken = undefined;
+    }
+  }
+  const done = offset >= n;
+  return { done, cursor: done ? "" : `${offset}${pageToken ? `|${pageToken}` : ""}`, count: offset - start, total: n, logged };
 }

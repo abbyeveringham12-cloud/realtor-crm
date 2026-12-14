@@ -11,7 +11,7 @@ import { currentUser, isAdmin } from "@/lib/session";
 import { TeamSection, type TeamMember } from "@/components/team-section";
 import { ProfileSection } from "@/components/profile-section";
 import { QuoNumbersSection } from "@/components/quo-numbers-section";
-import { FubImportSection } from "@/components/fub-import-section";
+import { FubImportSection, GmailHistorySection } from "@/components/fub-import-section";
 import { listQuoInboxes, quoConfigured, type QuoInbox } from "@/lib/quo-api";
 import { isAdminEmail } from "@/auth.config";
 import { db, schema } from "@/db";
@@ -328,7 +328,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       )}
 
       {section === "import" &&
-        (isAdmin(me) ? <FubImportSection ready={!!process.env.FUB_API_KEY} /> : <p className="card p-5 text-sm text-slate-600">Only an admin can import data.</p>)}
+        (isAdmin(me) ? (
+          <>
+            <FubImportSection ready={!!process.env.FUB_API_KEY} />
+            <GmailHistorySection ready={mailLogOk} />
+          </>
+        ) : <p className="card p-5 text-sm text-slate-600">Only an admin can import data.</p>)}
     </div>
   );
 }
@@ -379,7 +384,7 @@ const SECTIONS: { key: string; label: string; blurb: string; icon: ReactNode }[]
   {
     key: "import",
     label: "Import from Follow Up Boss",
-    blurb: "Copy people, deals, notes, calls and texts over.",
+    blurb: "Copy people, deals, notes, calls, texts and email history over.",
     icon: <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>,
   },
 ];
