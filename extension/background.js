@@ -32,7 +32,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     throw new Error("Unknown request");
   })().then(
     (data) => reply({ ok: true, data }),
-    (e) => reply({ ok: false, error: e && e.name === "AbortError" ? "The CRM took too long to answer." : String((e && e.message) || e) }),
+    (e) =>
+      reply({
+        ok: false,
+        error:
+          e && e.name === "AbortError"
+            ? "The CRM took too long to answer."
+            : e instanceof TypeError
+              ? "Couldn't reach the CRM. Check the address, and that the CRM has the latest update."
+              : String((e && e.message) || e),
+      }),
   );
   return true;
 });
