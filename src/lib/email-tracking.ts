@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 
 /**
  * Open and click tracking for emails sent from the CRM.
- * - Opens: a 1x1 image at /api/t/o/<token>.gif appended to the email.
+ * - Opens: a 1x1 image at /api/t/o/<token> appended to the email.
  * - Clicks: each http(s) link goes through /api/t/c/<token>?u=<url>&s=<sig>, which records the click and redirects.
  * Tokens and link signatures are HMACs keyed from AUTH_SECRET, so nobody can forge events or use the
  * redirect to send people to other sites. Events are stored on the email activity's metadata.
@@ -22,12 +22,16 @@ function safeEqual(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export const trackingToken = (activityId: string) => `${activityId}.${mac(`id:${activityId}`)}`;
+// "<activity id>_<mac>": no dots, because Netlify treats a path ending in ".something" as a static file
+// and shows its own 404 page instead of running the route (which broke every tracked link and pixel).
+export const trackingToken = (activityId: string) => `${activityId}_${mac(`id:${activityId}`)}`;
+
+const TOKEN_RE = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})[._]([A-Za-z0-9_-]{22})/;
 
 export function readTrackingToken(token: string): string | null {
-  const [id, sig] = token.replace(/\.gif$/, "").split(".");
-  if (!id || !sig || !/^[0-9a-f-]{36}$/.test(id)) return null;
-  return safeEqual(sig, mac(`id:${id}`)) ? id : null;
+  const m = token.match(new RegExp(`^${TOKEN_RE.source}(?:\\.gif)?$`));
+  if (!m) return null;
+  return safeEqual(m[2]!, mac(`id:${m[1]}`)) ? m[1]! : null;
 }
 
 export const linkSignature = (activityId: string, url: string) => mac(`link:${activityId}:${url}`);
@@ -38,7 +42,7 @@ const unescAttr = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'"
 
 export const trackedLinkUrl = (activityId: string, url: string, baseUrl: string) =>
   `${baseUrl.replace(/\/$/, "")}/api/t/c/${trackingToken(activityId)}?u=${encodeURIComponent(url)}&s=${linkSignature(activityId, url)}`;
-export const openPixelUrl = (activityId: string, baseUrl: string) => `${baseUrl.replace(/\/$/, "")}/api/t/o/${trackingToken(activityId)}.gif`;
+export const openPixelUrl = (activityId: string, baseUrl: string) => `${baseUrl.replace(/\/$/, "")}/api/t/o/${trackingToken(activityId)}`;
 
 /** Rewrite http(s) links to go through the click tracker and append the open pixel. */
 export function addEmailTracking(html: string, activityId: string, baseUrl: string) {
@@ -54,7 +58,7 @@ export function addEmailTracking(html: string, activityId: string, baseUrl: stri
 
 /** The CRM email (activity id) whose open pixel is in this HTML, e.g. one sent from Gmail with the Chrome extension. */
 export function trackedActivityIn(html: string | null | undefined): string | null {
-  const m = html?.match(/\/api\/t\/o\/([0-9a-f-]{36}\.[A-Za-z0-9_-]+)\.gif/);
+  const m = html?.match(new RegExp(`/api/t/o/(${TOKEN_RE.source})`));
   return m ? readTrackingToken(m[1]!) : null;
 }
 
