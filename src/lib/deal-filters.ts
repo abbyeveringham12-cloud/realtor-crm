@@ -22,6 +22,8 @@ export type DealSearch = {
   cfrom?: string;
   cto?: string;
   deal?: string;
+  /** Closed deals page order: date-desc (default), date-asc, price-desc, price-asc. */
+  sort?: string;
 };
 
 const num = (v: string | undefined) => {
