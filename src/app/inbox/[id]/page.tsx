@@ -9,7 +9,7 @@ import { currentUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-export default async function InboxThreadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ f?: string; q?: string }> }) {
+export default async function InboxThreadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ f?: string; c?: string; q?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const me = await currentUser();
   if (!me) return null;
@@ -32,6 +32,7 @@ export default async function InboxThreadPage({ params, searchParams }: { params
   const back = new URLSearchParams();
   const folder = folderOf(sp.f);
   if (folder.key !== "inbox") back.set("f", folder.key);
+  if (folder.key === "inbox" && sp.c && !sp.q) back.set("c", sp.c);
   if (sp.q) back.set("q", sp.q);
 
   return (

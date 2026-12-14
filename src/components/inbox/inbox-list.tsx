@@ -35,8 +35,11 @@ export function InboxList({
   newerHref,
   olderHref,
   ctx,
+  tabs,
 }: {
   ctx?: RecordContext;
+  /** Inbox: Gmail's Primary / Promotions / Social / Updates tabs. */
+  tabs?: { key: string; label: string; href: string; active: boolean }[] | null;
   rows: Row[];
   folder: string;
   folderLabel: string;
@@ -139,6 +142,23 @@ export function InboxList({
           {olderHref ? <Link href={olderHref} className="flex size-9 items-center justify-center rounded-full hover:bg-slate-200/70" aria-label="Older"><Ico d={I.right} /></Link> : <span className="flex size-9 items-center justify-center opacity-30"><Ico d={I.right} /></span>}
         </div>
       </div>
+
+      {tabs && (
+        <nav className="flex border-b border-slate-200" aria-label="Inbox tabs">
+          {tabs.map((t) => (
+            <Link
+              key={t.key}
+              href={t.href}
+              className={clsx(
+                "flex-1 border-b-[3px] px-4 py-3 text-center text-sm font-medium sm:max-w-56 sm:text-left",
+                t.active ? "border-brand-600 text-brand-700" : "border-transparent text-slate-600 hover:bg-slate-100",
+              )}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {(error || problem) && <p className="border-b border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">{error ?? problem}</p>}
 
