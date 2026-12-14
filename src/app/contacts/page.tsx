@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { leadStatusLabel } from "@/components/contact-form";
 import { AddOptionButton } from "@/components/options-editor";
+import { PeopleFiltersPanel } from "@/components/people-filters-panel";
+import { FILTER_PARAMS, filterCount, NONE, parsePeopleFilters } from "@/lib/people-filters";
+import { PIPELINES, pipelineLabel } from "@/lib/pipelines";
 import { getContactOptions, toGroupOptions } from "@/lib/contact-options";
 import { HScroll } from "@/components/h-scroll";
 import { GroupsSelect } from "@/components/groups-select";
@@ -8,7 +11,7 @@ import { ActionMenu, FilterMenu, InlineSelect } from "@/components/menu";
 import { fullName, hubspotDate } from "@/lib/format";
 import { Avatar } from "@/components/avatar";
 import { emailAvatarUrl } from "@/lib/avatar-url";
-import { DATE_WINDOWS, getUsers, listContacts } from "@/lib/queries";
+import { DATE_WINDOWS, getStages, getUsers, listContacts } from "@/lib/queries";
 import { LiveSearch } from "@/components/live-search";
 import { InlineText } from "@/components/inline-text";
 import { Icon, type IconName } from "@/components/nav-icons";
@@ -16,15 +19,17 @@ import clsx from "clsx";
 
 export const dynamic = "force-dynamic";
 
-type SP = { q?: string; owner?: string; created?: string; activity?: string; status?: string; source?: string; group?: string; page?: string; per?: string };
+type SP = { q?: string; owner?: string; created?: string; activity?: string; status?: string; source?: string; group?: string; page?: string; per?: string } & Partial<Record<(typeof FILTER_PARAMS)[number], string>>;
 
 
 export default async function ContactsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const [{ rows, count, page, pageSize }, users, lists] = await Promise.all([
-    listContacts({ ...sp, page: Number(sp.page) || 1, per: Number(sp.per) || 25 }),
+  const filters = parsePeopleFilters(sp);
+  const [{ rows, count, page, pageSize }, users, lists, dealStages] = await Promise.all([
+    listContacts({ ...sp, page: Number(sp.page) || 1, per: Number(sp.per) || 25, filters }),
     getUsers(),
     getContactOptions(),
+    getStages(),
   ]);
   const SOURCE_OPTIONS = lists.leadSources.map((s) => ({ value: s.value, label: s.label }));
   const GROUP_OPTIONS = toGroupOptions(lists);
@@ -43,7 +48,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
     ...(noneLabel ? [{ label: noneLabel, href: href({ [key]: "none" }), active: sp[key] === "none" }] : []),
   ];
   const windows = Object.entries(DATE_WINDOWS).map(([value, w]) => ({ value, label: w.label }));
-  const filtered = !!(sp.q || sp.owner || sp.created || sp.activity || sp.status || sp.source || sp.group);
+  const filtered = !!(sp.q || sp.owner || sp.created || sp.activity || sp.status || sp.source || sp.group || filterCount(filters));
 
   // Saved-list rail, like a follow-up CRM's smart lists: each is just a filter on this page.
   const savedLists: { label: string; icon: IconName; href: string; active: boolean }[] = [
@@ -101,6 +106,13 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
             {Object.entries(sp).map(([k, v]) => (k !== "q" && k !== "page" && v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
             <LiveSearch defaultValue={sp.q ?? ""} placeholder="Search name, email, phone, address, city" className="w-72 rounded-full border border-slate-300 px-4 py-1.5 text-sm outline-none focus:border-brand-500" />
           </form>
+          <PeopleFiltersPanel
+            value={filters}
+            tagOptions={GROUP_OPTIONS}
+            stageOptions={[...dealStages].sort((a, b) => PIPELINES.findIndex((p) => p.key === a.pipeline) - PIPELINES.findIndex((p) => p.key === b.pipeline) || a.position - b.position).map((s) => ({ value: s.id, label: `${pipelineLabel(s.pipeline)} - ${s.label}` }))}
+            sourceOptions={[{ value: NONE, label: "<unspecified>" }, ...SOURCE_OPTIONS]}
+            baseParams={Object.fromEntries(Object.entries(sp).filter(([k]) => !(FILTER_PARAMS as readonly string[]).includes(k)))}
+          />
           <FilterMenu
             label="Assigned to"
             options={opts("owner", users.map((u) => ({ value: u.id, label: u.name })), "Unassigned")}
