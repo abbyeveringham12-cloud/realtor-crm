@@ -23,7 +23,7 @@ const links: NavItem[] = [
     icon: "deals",
     children: [
       { href: "/deals", label: "All deals" },
-      { href: "/deals/won", label: "Won deals" },
+      { href: "/deals/won", label: "Closed deals" },
     ],
   },
   { href: "/tasks", label: "Tasks", icon: "tasks" },

@@ -2,6 +2,7 @@ import { and, arrayContains, asc, inArray, desc, eq, gte, ilike, isNull, or, sql
 import { db, schema } from "@/db";
 import { isMissingTable } from "@/lib/contact-options";
 import { fullName } from "@/lib/format";
+import { CLOSED_CATEGORIES, closedCategory, type ClosedCategoryKey } from "@/lib/goals";
 
 const { contacts, deals, stages, activities, users } = schema;
 
@@ -415,16 +416,22 @@ export async function listTemplates(kind: "email" | "sms") {
     .orderBy(asc(schema.templates.name));
 }
 
-/** Won deals since the growth goal started, split by deal type (null = not tagged yet). */
+/** Closed (won-stage) Buyers and Sellers deals since the growth goal started, split into the four closed categories. */
 export async function growthGoalStats(since: string) {
   const rows = await db
-    .select({ dealType: deals.dealType, count: sql<number>`count(*)::int` })
+    .select({ pipeline: stages.pipeline, label: stages.label, count: sql<number>`count(*)::int` })
     .from(deals)
     .innerJoin(stages, eq(deals.stageId, stages.id))
     .where(and(eq(stages.kind, "won"), sql`${deals.stageEnteredAt} >= ${since}`))
-    .groupBy(deals.dealType);
-  const get = (t: string | null) => rows.find((r) => r.dealType === t)?.count ?? 0;
-  return { inbound: get("inbound"), outbound: get("outbound"), untagged: get(null), total: rows.reduce((n, r) => n + r.count, 0) };
+    .groupBy(stages.id);
+  const byCategory = Object.fromEntries(CLOSED_CATEGORIES.map((c) => [c.key, 0])) as Record<ClosedCategoryKey, number>;
+  for (const r of rows) {
+    const c = closedCategory(r.pipeline, r.label);
+    if (c) byCategory[c.key] += r.count;
+  }
+  const inbound = byCategory.buyerRes + byCategory.buyerCom;
+  const outbound = byCategory.sellerRes + byCategory.sellerCom;
+  return { byCategory, inbound, outbound, total: inbound + outbound };
 }
 
 /** Emails set to go out later (or that failed) on a contact or a deal, soonest first. */
