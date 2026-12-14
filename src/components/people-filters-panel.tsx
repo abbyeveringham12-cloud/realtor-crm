@@ -4,22 +4,36 @@ import clsx from "clsx";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  DEAL_STAGE_MODES,
+  FIELDS,
   filterCount,
-  filtersToParams,
+  filtersToParam,
   FILTER_PARAMS,
-  SOURCE_MODES,
-  TAG_MODES,
+  modesFor,
+  needsValues,
+  type FilterField,
+  type FilterRule,
   type PeopleFilters,
 } from "@/lib/people-filters";
 import { SearchBox, useOutsideClose } from "./menu";
 import { Icon } from "./nav-icons";
 
 type Opt = { value: string; label: string };
+type Row = FilterRule & { key: number };
+
+const ICONS: Record<FilterField, "folder" | "deals" | "spark"> = { tags: "folder", ds: "deals", src: "spark" };
+
+let nextKey = 1;
+/** The saved rules, plus an empty block for any field that has none, so Tags / Deal stage / Source always show. */
+function rowsFor(value: PeopleFilters): Row[] {
+  const rows: Row[] = value.rules.map((r) => ({ ...r, key: nextKey++ }));
+  for (const f of FIELDS) if (!rows.some((r) => r.field === f.key)) rows.push({ field: f.key, values: [], key: nextKey++ });
+  return rows.sort((a, b) => FIELDS.findIndex((f) => f.key === a.field) - FIELDS.findIndex((f) => f.key === b.field));
+}
 
 /**
- * "Filters (n)" button on the People page. Opens a panel with Tags, Deal stage and Source rules
- * (like a follow-up CRM's smart-list filters); Apply puts them in the URL.
+ * "Filters (n)" button on the People page. Opens a panel with Tags, Deal stage and Source rules (like a
+ * follow-up CRM's smart-list filters). "+ Add another filter" stacks a second rule; every rule must match.
+ * Apply puts them in the URL.
  */
 export function PeopleFiltersPanel({
   value,
@@ -37,15 +51,18 @@ export function PeopleFiltersPanel({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState(value);
+  const [rows, setRows] = useState<Row[]>(() => rowsFor(value));
+  const [adding, setAdding] = useState(false);
   const ref = useOutsideClose(open, () => setOpen(false));
-  useEffect(() => setF(value), [value]);
+  useEffect(() => setRows(rowsFor(value)), [value]);
   const n = filterCount(value);
+  const optionsFor = (f: FilterField) => (f === "tags" ? tagOptions : f === "ds" ? stageOptions : sourceOptions);
+  const update = (key: number, patch: Partial<FilterRule>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  const go = (next: PeopleFilters) => {
+  const go = (next: FilterRule[]) => {
     const params: Record<string, string | undefined> = { ...baseParams, page: undefined };
     for (const k of FILTER_PARAMS) params[k] = undefined;
-    Object.assign(params, filtersToParams(next));
+    params.f = filtersToParam({ rules: next });
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
     router.push(`/contacts${qs ? `?${qs}` : ""}`);
     setOpen(false);
@@ -67,45 +84,59 @@ export function PeopleFiltersPanel({
       {open && (
         <div className="absolute left-0 z-40 mt-1 flex max-h-[75vh] w-80 flex-col rounded-xl border border-slate-200 bg-white shadow-lg">
           <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain">
-            <Section
-              title="Tags"
-              icon="folder"
-              modes={TAG_MODES}
-              mode={f.tagMode}
-              values={f.tags}
-              options={tagOptions}
-              onMode={(m) => setF({ ...f, tagMode: m })}
-              onValues={(v) => setF({ ...f, tags: v })}
-              valueModes={["any", "none"]}
-            />
-            <Section
-              title="Deal stage"
-              icon="deals"
-              modes={DEAL_STAGE_MODES}
-              mode={f.dsMode}
-              values={f.ds}
-              options={stageOptions}
-              onMode={(m) => setF({ ...f, dsMode: m })}
-              onValues={(v) => setF({ ...f, ds: v })}
-              valueModes={["include", "exclude"]}
-            />
-            <Section
-              title="Source"
-              icon="spark"
-              modes={SOURCE_MODES}
-              mode={f.srcMode}
-              values={f.src}
-              options={sourceOptions}
-              onMode={(m) => setF({ ...f, srcMode: m })}
-              onValues={(v) => setF({ ...f, src: v })}
-              valueModes={["include", "exclude"]}
-            />
+            {rows.map((r) => {
+              const def = FIELDS.find((f) => f.key === r.field)!;
+              const extra = rows.filter((x) => x.field === r.field).length > 1;
+              return (
+                <Section
+                  key={r.key}
+                  title={def.label}
+                  icon={ICONS[r.field]}
+                  modes={modesFor(r.field)}
+                  mode={r.mode}
+                  values={r.values}
+                  options={optionsFor(r.field)}
+                  onMode={(m) => update(r.key, { mode: m })}
+                  onValues={(v) => update(r.key, { values: v })}
+                  onRemove={extra ? () => setRows((rs) => rs.filter((x) => x.key !== r.key)) : undefined}
+                />
+              );
+            })}
+            <div className="relative px-4 py-3">
+              <button type="button" onClick={() => setAdding((a) => !a)} className="flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline">
+                <span className="flex size-5 items-center justify-center rounded-full bg-brand-600 text-xs text-white">+</span>
+                Add another filter
+              </button>
+              <p className="mt-1 text-xs text-slate-400">People must match every filter. Use &ldquo;include all&rdquo; for several tags at once.</p>
+              {adding && (
+                <ul className="mt-1 w-48 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+                  {FIELDS.map((f) => (
+                    <li key={f.key}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRows((rs) => {
+                            const at = rs.map((x) => x.field).lastIndexOf(f.key) + 1 || rs.length;
+                            return [...rs.slice(0, at), { field: f.key, values: [], key: nextKey++ }, ...rs.slice(at)];
+                          });
+                          setAdding(false);
+                        }}
+                        className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm hover:bg-slate-100"
+                      >
+                        <Icon name={ICONS[f.key]} className="size-4 text-slate-500" />
+                        {f.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-3 py-2">
-            <button type="button" onClick={() => go({ tags: [], ds: [], src: [] })} className="text-sm text-brand-700 hover:underline">
+            <button type="button" onClick={() => go([])} className="text-sm text-brand-700 hover:underline">
               Clear filters
             </button>
-            <button type="button" onClick={() => go(f)} className="btn-primary px-4 py-1.5 text-sm">
+            <button type="button" onClick={() => go(rows)} className="btn-primary px-4 py-1.5 text-sm">
               Apply
             </button>
           </div>
@@ -115,7 +146,7 @@ export function PeopleFiltersPanel({
   );
 }
 
-function Section<M extends string>({
+function Section({
   title,
   icon,
   modes,
@@ -124,17 +155,18 @@ function Section<M extends string>({
   options,
   onMode,
   onValues,
-  valueModes,
+  onRemove,
 }: {
   title: string;
   icon: "folder" | "deals" | "spark";
-  modes: readonly { key: M; label: string }[];
-  mode?: M;
+  modes: readonly { key: string; label: string }[];
+  mode?: string;
   values: string[];
   options: Opt[];
-  onMode: (m: M | undefined) => void;
+  onMode: (m: string | undefined) => void;
   onValues: (v: string[]) => void;
-  valueModes: M[];
+  /** Shown on a second (stacked) rule of the same kind. */
+  onRemove?: () => void;
 }) {
   const [picking, setPicking] = useState(false);
   const [q, setQ] = useState("");
@@ -147,11 +179,18 @@ function Section<M extends string>({
           <Icon name={icon} className="size-4 text-slate-500" />
           {title}
         </span>
-        {mode && (
-          <button type="button" onClick={() => { onMode(undefined); onValues([]); }} className="text-xs text-slate-400 hover:text-slate-700">
-            Reset
-          </button>
-        )}
+        <span className="flex items-center gap-2">
+          {mode && (
+            <button type="button" onClick={() => { onMode(undefined); onValues([]); }} className="text-xs text-slate-400 hover:text-slate-700">
+              Reset
+            </button>
+          )}
+          {onRemove && (
+            <button type="button" onClick={onRemove} className="rounded px-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={`Remove this ${title} filter`}>
+              ×
+            </button>
+          )}
+        </span>
       </div>
       <div className="space-y-1">
         {modes.map((m) => (
@@ -160,7 +199,7 @@ function Section<M extends string>({
               <input type="radio" checked={mode === m.key} onChange={() => onMode(m.key)} className="size-4 accent-[#06403f]" />
               {m.label}
             </label>
-            {mode === m.key && valueModes.includes(m.key) && (
+            {mode === m.key && needsValues(m.key) && (
               <div className="ml-6 mt-1 space-y-1.5">
                 {values.length > 0 && (
                   <div className="flex flex-wrap gap-1">
