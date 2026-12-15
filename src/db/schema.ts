@@ -670,3 +670,22 @@ export const sequenceEvents = pgTable(
 export type Sequence = typeof sequences.$inferSelect;
 export type SequenceStep = typeof sequenceSteps.$inferSelect;
 export type SequenceEnrollment = typeof sequenceEnrollments.$inferSelect;
+
+/** Backups of the whole database to an admin's Google Drive (weekly, or "Back up now" in Admin > Backups). */
+export const backups = pgTable("backups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** "scheduled" (weekly) or "manual" (Back up now). */
+  trigger: text("trigger").notNull(),
+  /** "running", "done" or "error". */
+  status: text("status").notNull(),
+  fileName: text("file_name"),
+  driveFileId: text("drive_file_id"),
+  driveLink: text("drive_link"),
+  bytes: integer("bytes"),
+  rowCount: integer("row_count"),
+  error: text("error"),
+  /** Whose Google Drive it went to. */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});

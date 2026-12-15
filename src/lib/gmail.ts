@@ -21,6 +21,8 @@ export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events",
   // Dashboard calendar: the list of calendars the user can see (their own, shared ones, holidays, teammates').
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+  // Weekly backups: lets the CRM save (and tidy up) only the backup files it creates in Google Drive.
+  "https://www.googleapis.com/auth/drive.file",
 ];
 
 export const GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
@@ -40,6 +42,12 @@ export const hasCalendarListAccess = (u: Pick<User, "gmailRefreshToken" | "googl
 /** True when the user's last Google Connect granted the calendar permissions the booking page needs. */
 export const hasCalendarAccess = (u: Pick<User, "gmailRefreshToken" | "googleScopes">) =>
   !!u.gmailRefreshToken && CALENDAR_SCOPES.every((s) => (u.googleScopes ?? "").split(/\s+/).includes(s));
+
+export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+
+/** True when the last Google Connect allowed saving backup files to Google Drive. */
+export const hasDriveAccess = (u: Pick<User, "gmailRefreshToken" | "googleScopes">) =>
+  !!u.gmailRefreshToken && (u.googleScopes ?? "").split(/\s+/).includes(DRIVE_SCOPE);
 
 export type Attachment = { filename: string; contentType: string; data: Buffer };
 

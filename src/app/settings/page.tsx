@@ -4,7 +4,9 @@ import { BookingSettingsForm } from "@/components/booking-settings-form";
 import { ImportSignatureButton } from "@/components/import-signature";
 import { bookingLinksOf } from "@/lib/booking-settings";
 import { BookingLinkButtons } from "@/components/booking-link-buttons";
-import { hasCalendarAccess, hasGmailReadAccess } from "@/lib/gmail";
+import { hasCalendarAccess, hasDriveAccess, hasGmailReadAccess } from "@/lib/gmail";
+import { BackupSection } from "@/components/backup-section";
+import { KEEP, backupUser, folderName, recentBackups } from "@/lib/backup";
 import { RichHtml, RichText } from "@/components/rich-text";
 import { disconnectGmail, saveEmailSignature } from "@/lib/actions";
 import { currentUser, isAdmin } from "@/lib/session";
@@ -79,6 +81,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     texting: me.quoPhoneNumberId ? { text: "Your own number", on: true } : { text: "Main line", on: true },
     import: !isAdmin(me) ? { text: "Admins only", on: false } : process.env.FUB_API_KEY ? { text: "Ready", on: true } : { text: "Key missing", on: false },
   };
+  const backups = isAdmin(me) ? await recentBackups() : [];
+  const lastBackup = backups.find((b) => b.status === "done");
+  const backupOwner = isAdmin(me) ? (hasDriveAccess(me) ? me : await backupUser()) : null;
+  status.backup = !isAdmin(me)
+    ? { text: "Admins only", on: false }
+    : backups[0]?.status === "error"
+      ? { text: "Last run failed", on: false }
+      : lastBackup
+        ? { text: `Last ${relative(lastBackup.startedAt)}`, on: true }
+        : backupOwner
+          ? { text: "Weekly", on: true }
+          : { text: "Needs Drive", on: false };
   let inboxes: QuoInbox[] = [];
   let inboxError: string | null = null;
   if (section === "texting") {
@@ -337,6 +351,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <GmailHistorySection ready={mailLogOk} />
           </>
         ) : <p className="card p-5 text-sm text-slate-600">Only an admin can import data.</p>)}
+
+      {section === "backup" &&
+        (isAdmin(me) ? (
+          <BackupSection
+            ready={!!backupOwner}
+            owner={backupOwner?.email ?? null}
+            folder={folderName()}
+            keep={KEEP}
+            rows={backups.map((b) => ({ ...b, startedAt: b.startedAt.toISOString() }))}
+          />
+        ) : <p className="card p-5 text-sm text-slate-600">Only an admin can manage backups.</p>)}
     </div>
   );
 }
@@ -389,5 +414,11 @@ const SECTIONS: { key: string; label: string; blurb: string; icon: ReactNode }[]
     label: "Import from Follow Up Boss",
     blurb: "Copy people, deals, notes, calls, texts and email history over.",
     icon: <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>,
+  },
+  {
+    key: "backup",
+    label: "Backups",
+    blurb: "Weekly copy of all CRM data in Google Drive.",
+    icon: <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.6 1.5A4 4 0 0 1 17.5 18" /><path d="M12 12v8" /><path d="m9 15 3-3 3 3" /></svg>,
   },
 ];
