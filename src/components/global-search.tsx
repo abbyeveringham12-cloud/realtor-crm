@@ -4,11 +4,13 @@ import clsx from "clsx";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { quickSearch, type QuickResult } from "@/lib/deal-contact-actions";
+import { loadRecent, saveRecent, type RecentSearch } from "@/lib/recent-searches";
 import { useOutsideClose } from "./menu";
 
 /**
  * Header search: as you type, a bubble drops down with matching contacts and deals. Click one (or use
  * the arrow keys and Enter) to open it. Enter with nothing picked opens the full results page.
+ * Clicking into the empty box shows the last 6 things opened from here (any kind), for quick back-and-forth.
  */
 export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
   const router = useRouter();
@@ -16,6 +18,7 @@ export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
   const [open, setOpen] = useState(false);
   const [res, setRes] = useState<{ contacts: QuickResult[]; deals: QuickResult[] } | null>(null);
   const [active, setActive] = useState(-1);
+  const [recent, setRecent] = useState<RecentSearch[]>([]);
   const seq = useRef(0);
   const ref = useOutsideClose(open, () => setOpen(false));
 
@@ -39,36 +42,51 @@ export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
     return () => clearTimeout(t);
   }, [q]);
 
-  const items = res ? [...res.contacts, ...res.deals] : [];
-  const go = (href: string) => {
+  const showRecent = !q.trim();
+  const items: RecentSearch[] = showRecent ? recent : res ? [...res.contacts, ...res.deals] : [];
+  const hrefOf = (r: RecentSearch) =>
+    r.kind === "contact" ? `/contacts/${r.id}` : r.kind === "deal" ? `/deals/${r.id}` : `/search?q=${encodeURIComponent(r.id)}`;
+  const go = (r: RecentSearch) => {
+    saveRecent(r);
     setOpen(false);
     setQ("");
     setRes(null);
-    router.push(href);
+    setActive(-1);
+    router.push(hrefOf(r));
   };
-  const hrefOf = (r: QuickResult) => (r.kind === "contact" ? `/contacts/${r.id}` : `/deals/${r.id}`);
-  const allHref = `/search?q=${encodeURIComponent(q.trim())}`;
+  const openBox = () => {
+    if (!open) {
+      setRecent(loadRecent());
+      setActive(-1);
+    }
+    setOpen(true);
+  };
+  const allSearch: RecentSearch = { kind: "query", id: q.trim(), name: q.trim(), detail: null };
   const phone = variant === "phone";
 
-  const row = (r: QuickResult, i: number) => (
+  const row = (r: RecentSearch, i: number) => (
     <li key={`${r.kind}-${r.id}`}>
       <button
         type="button"
         onMouseDown={(e) => e.preventDefault()}
         onMouseEnter={() => setActive(i)}
-        onClick={() => go(hrefOf(r))}
+        onClick={() => go(r)}
         className={clsx("flex w-full items-center gap-3 px-3 text-left text-slate-800", phone ? "py-3" : "py-2", i === active ? "bg-brand-50" : "hover:bg-slate-50")}
       >
-        <span className={clsx("flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold", r.kind === "contact" ? "bg-brand-sky/60 text-brand-navy" : "bg-brand-50 text-brand-700")}>
+        <span className={clsx("flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold", r.kind === "contact" ? "bg-brand-sky/60 text-brand-navy" : r.kind === "deal" ? "bg-brand-50 text-brand-700" : "bg-slate-100 text-slate-500")}>
           {r.kind === "contact" ? (
             r.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()
+          ) : r.kind === "query" ? (
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
           ) : (
             <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><path d="M3 7h14v10H3z M7 7V4h6v3" /></svg>
           )}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{r.name}</span>
-          {r.detail && <span className="block truncate text-xs text-slate-500">{r.detail}</span>}
+          {(r.kind === "query" ? "Search" : r.detail) && (
+            <span className="block truncate text-xs text-slate-500">{r.kind === "query" ? "Search" : r.detail}</span>
+          )}
         </span>
       </button>
     </li>
@@ -80,8 +98,8 @@ export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
         action="/search"
         onSubmit={(e) => {
           e.preventDefault();
-          if (active >= 0 && items[active]) go(hrefOf(items[active]!));
-          else if (q.trim()) go(allHref);
+          if (active >= 0 && items[active]) go(items[active]!);
+          else if (q.trim()) go(allSearch);
         }}
         className="relative"
       >
@@ -98,17 +116,21 @@ export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
-            setOpen(true);
+            if (!e.target.value.trim()) setActive(-1);
+            openBox();
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={openBox}
+          onClick={openBox}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              setOpen(true);
+              openBox();
               setActive((a) => Math.min(a + 1, items.length - 1));
             } else if (e.key === "ArrowUp") {
               e.preventDefault();
               setActive((a) => Math.max(a - 1, -1));
+            } else if (e.key === "Escape") {
+              setOpen(false);
             }
           }}
           placeholder={phone ? "Search people and deals" : "Search"}
@@ -120,6 +142,15 @@ export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
           }
         />
       </form>
+      {open && showRecent && recent.length > 0 && (
+        <div className={clsx("absolute z-50 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl", phone ? "inset-x-0" : "right-0 w-96 max-w-[90vw]")}>
+          <span className="absolute -top-1.5 left-6 size-3 rotate-45 border-l border-t border-slate-200 bg-white" aria-hidden />
+          <div className="relative max-h-[70vh] overflow-y-auto py-1">
+            <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Recent</p>
+            <ul>{recent.map((r, i) => row(r, i))}</ul>
+          </div>
+        </div>
+      )}
       {open && q.trim() && (
         <div className={clsx("absolute z-50 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl", phone ? "inset-x-0" : "right-0 w-96 max-w-[90vw]")}>
           {/* Little arrow so it reads as a bubble coming off the box. */}
@@ -149,7 +180,7 @@ export function GlobalSearch({ variant }: { variant: "desktop" | "phone" }) {
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => go(allHref)}
+            onClick={() => go(allSearch)}
             className="relative block w-full border-t border-slate-100 px-3 py-2.5 text-left text-sm font-medium text-brand-700 hover:bg-slate-50"
           >
             See all results for &ldquo;{q.trim()}&rdquo; (incl. notes, texts and emails)
