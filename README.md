@@ -106,6 +106,9 @@ Changing the database: edit `src/db/schema.ts`, run `npm run db:generate` to cre
 - `netlify/functions/`: scheduled background jobs
 - `scripts/seed.ts`: first-time data (stages, groups, lead sources, first user)
 
+## Backups
+Every Sunday (09:00 UTC) all data is zipped (CSV + restorable JSON) into the "<app name> backups" folder of an admin's Google Drive; the newest 12 are kept. Admin > Backups has **Back up now** and the history. Needs the Google Drive API enabled in the Google Cloud project, and the admin to click **Reconnect Google** and allow Drive. Restore steps are in each zip's README.txt.
+
 ## Working on it with someone else
 - **Invite a collaborator to this repository:** on GitHub, open the repository > **Settings > Collaborators > Add people**, and enter their GitHub username or email.
 - **Give a company its own copy:** on GitHub use **Settings > Transfer ownership** (moves the repository to their account), or have them create an empty repository and push this code to it. Each company should have its own Supabase project and Netlify site.
