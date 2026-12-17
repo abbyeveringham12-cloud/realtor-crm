@@ -112,6 +112,8 @@ Every Sunday (09:00 UTC) all data is zipped (CSV + restorable JSON) into the "<a
 ## Deploying
 Netlify's own Git builds are off; deploys run from GitHub Actions (`.github/workflows/deploy-netlify.yml`) with this company's Netlify token, so anyone with access to the repository can deploy. Pushing to `main` does **not** deploy (each production deploy uses 15 Netlify credits). To deploy: GitHub > **Actions > Deploy to Netlify > Run workflow**, or push a tag starting with `deploy-`. One-time setup (repository owner): secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`, then Netlify > **Build settings > Stop builds**; see the top of the workflow file.
 
+**Database changes:** when a change adds a file in `drizzle/`, run **Actions > Migrate database > Run workflow** before deploying. Needs the secret `SUPABASE_DB_URL` (Supabase > **Connect > Session pooler** string, password filled in), added by the repository owner.
+
 ## Working on it with someone else
 - **Invite a collaborator to this repository:** on GitHub, open the repository > **Settings > Collaborators > Add people**, and enter their GitHub username or email.
 - **Give a company its own copy:** on GitHub use **Settings > Transfer ownership** (moves the repository to their account), or have them create an empty repository and push this code to it. Each company should have its own Supabase project and Netlify site.

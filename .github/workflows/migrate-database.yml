@@ -1,0 +1,66 @@
+# Applies the database changes in drizzle/ to this company's Supabase database, so the developer
+# never needs a Supabase login or connector. Run it by hand: GitHub > Actions > Migrate database >
+# Run workflow. Run it BEFORE "Deploy to Netlify" when a change adds a new drizzle/ file.
+#
+# Setup (repository owner, once): add a secret under
+#   GitHub > this repository > Settings > Secrets and variables > Actions > New repository secret
+#     SUPABASE_DB_URL  Supabase > the project > Connect > Session pooler (port 5432) connection string,
+#                      with the database password filled in. (GitHub runners can't reach the "Direct"
+#                      connection, which is IPv6 only.)
+# Already-applied files are skipped (tracked in drizzle.__drizzle_migrations), so running it twice is safe.
+name: Migrate database
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Also run the seed (first-time setup: pipeline, groups, lead sources, first user). Safe to repeat."
+        type: boolean
+        default: false
+      seed_user_email:
+        description: "Seed only: first admin's email"
+        required: false
+      seed_user_name:
+        description: "Seed only: first admin's name"
+        required: false
+
+concurrency:
+  group: database-migrate
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Check secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::SUPABASE_DB_URL is not set. See the top of .github/workflows/migrate-database.yml."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Apply migrations
+        run: npm run db:migrate
+
+      - name: Seed
+        if: inputs.seed
+        env:
+          SEED_USER_EMAIL: ${{ inputs.seed_user_email }}
+          SEED_USER_NAME: ${{ inputs.seed_user_name }}
+        run: npm run db:seed
