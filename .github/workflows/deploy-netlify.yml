@@ -1,0 +1,67 @@
+# Deploys the live site to Netlify, only when asked, to save Netlify credits (each production
+# deploy uses 15 of Free's 300 a month). Pushing to main does NOT deploy. To deploy:
+#   - GitHub > Actions > Deploy to Netlify > Run workflow (deploys main), or
+#   - push a tag that starts with "deploy-", e.g.  git tag deploy-2026-12-17 && git push origin deploy-2026-12-17
+#
+# Why: Netlify's Free plan refuses Git-triggered builds of a private repository when the commit
+# author isn't a member of the Netlify team. Building on GitHub and uploading with the company's own
+# Netlify token works no matter who pushed, and stays on the Free plan.
+#
+# Setup (repository owner, once): add two secrets under
+#   GitHub > this repository > Settings > Secrets and variables > Actions > New repository secret
+#     NETLIFY_AUTH_TOKEN  Netlify > User settings > Applications > Personal access tokens > New access token
+#     NETLIFY_SITE_ID     Netlify > the site > Site configuration > General > Project information > Project ID
+# then in Netlify: Site configuration > Build & deploy > Continuous deployment > Build settings > Stop builds.
+# Until both secrets exist this workflow does nothing and passes.
+#
+# Site environment variables (DATABASE_URL, AUTH_SECRET, ...) stay in Netlify: the build reads them from there.
+name: Deploy to Netlify
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["deploy-*"]
+
+concurrency:
+  group: netlify-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    steps:
+      - name: Check Netlify secrets
+        id: secrets
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "::notice::NETLIFY_AUTH_TOKEN or NETLIFY_SITE_ID is not set, so nothing was deployed. See the top of .github/workflows/deploy-netlify.yml."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        if: steps.secrets.outputs.ready == 'true'
+        run: npm ci
+
+      - name: Build and deploy to production
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          npx --yes netlify-cli@latest deploy --build --prod \
+            --message "GitHub Actions: ${GITHUB_SHA::7} by ${GITHUB_ACTOR}"
