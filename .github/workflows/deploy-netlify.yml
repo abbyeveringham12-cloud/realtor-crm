@@ -1,11 +1,11 @@
 # Deploys the live site to Netlify, only when asked, to save Netlify credits (each production
-# deploy uses 15 of Free's 300 a month). Pushing to main does NOT deploy. To deploy:
+# deploy uses 15 credits; Personal plan = 1,000 a month). Pushing to main does NOT deploy. To deploy:
 #   - GitHub > Actions > Deploy to Netlify > Run workflow (deploys main), or
 #   - push a tag that starts with "deploy-", e.g.  git tag deploy-2026-12-17 && git push origin deploy-2026-12-17
 #
-# Why: Netlify's Free plan refuses Git-triggered builds of a private repository when the commit
-# author isn't a member of the Netlify team. Building on GitHub and uploading with the company's own
-# Netlify token works no matter who pushed, and stays on the Free plan.
+# Why: Netlify's Free and Personal plans refuse Git-triggered builds of a private repository when the
+# commit author isn't the Netlify account owner. Building on GitHub and uploading with the company's own
+# Netlify token works no matter who pushed, without paying for Pro.
 #
 # Setup (repository owner, once): add two secrets under
 #   GitHub > this repository > Settings > Secrets and variables > Actions > New repository secret
