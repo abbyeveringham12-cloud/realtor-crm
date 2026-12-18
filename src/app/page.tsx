@@ -1,3 +1,4 @@
+import { DashboardBanner } from "@/components/dashboard-banner";
 import { DashboardTop } from "@/components/dashboard-top";
 import { dashboardStats, openTasks } from "@/lib/queries";
 import { fullName, relative } from "@/lib/format";
@@ -32,6 +33,7 @@ export default async function Dashboard() {
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4">
       <h1 className="text-[22px] font-bold">Dashboard</h1>
+      <DashboardBanner />
       <DashboardTop stats={stats} tasks={tasks} taskSummary={taskSummary} />
     </div>
   );

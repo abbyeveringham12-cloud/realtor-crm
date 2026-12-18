@@ -44,6 +44,7 @@ const links: NavItem[] = [
       { href: "/templates/email", label: "Emails" },
       { href: "/templates/sms", label: "Texts" },
       { href: "/templates/sequences", label: "Sequences" },
+      { href: "/templates/automations", label: "Automations" },
     ],
   },
   { href: "/settings", label: "Admin", icon: "gear" },
