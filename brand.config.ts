@@ -48,6 +48,8 @@ export const brand = {
   timeZoneLabel: "Mountain time",
   /** Holidays sequences skip when "Skip statutory holidays" is ticked: "none" or "alberta" (Canada). */
   holidays: "alberta" as "none" | "alberta",
+  /** Dashboard weather banner: Environment Canada city page id (Calgary = ab-52; list at api.weather.gc.ca, collection citypageweather-realtime). Blank hides the weather. */
+  weatherCity: "ab-52",
 };
 
 /**

@@ -29,6 +29,7 @@ import { addWelcomeTaskIfWon } from "@/lib/won-task";
 import { dealTypeForPipeline, pipelineKey } from "@/lib/pipelines";
 import { REPEAT, setTaskDone } from "@/lib/task-repeat";
 import { removeTaskEvent, syncTaskCalendar, taskGcal } from "@/lib/task-calendar";
+import { runAutomationsForDeal } from "@/lib/automations";
 
 const { deals, contacts, activities, stageHistory } = schema;
 
@@ -46,11 +47,13 @@ async function requireUser() {
 /** Move a deal to a stage (and position) — called when a tile is dropped on the board. */
 export async function moveDeal(dealId: string, stageId: string, sortOrder: number) {
   const user = await requireUser();
+  let moved = false;
   await db.transaction(async (tx) => {
     const [deal] = await tx.select().from(deals).where(eq(deals.id, dealId));
     if (!deal) throw new Error("Deal not found");
     const now = new Date();
     if (deal.stageId !== stageId) {
+      moved = true;
       await tx
         .update(stageHistory)
         .set({ exitedAt: now })
@@ -66,6 +69,8 @@ export async function moveDeal(dealId: string, stageId: string, sortOrder: numbe
       await tx.update(deals).set({ sortOrder, updatedAt: now }).where(eq(deals.id, dealId));
     }
   });
+  // Templates > Automations for the new stage (the cron catches anything this misses).
+  if (moved) await runAutomationsForDeal(dealId, stageId, user.id).catch((e) => console.error("[automations]", e));
   revalidatePath("/deals");
   revalidatePath(`/deals/${dealId}`);
   revalidatePath("/tasks");
@@ -156,6 +161,7 @@ export async function createDeal(form: FormData) {
     .returning();
   await db.insert(stageHistory).values({ dealId: deal!.id, stageId: deal!.stageId, enteredAt: now });
   await addWelcomeTaskIfWon(db, deal!, deal!.stageId, user.id);
+  await runAutomationsForDeal(deal!.id, deal!.stageId, user.id).catch((e) => console.error("[automations]", e));
   revalidatePath("/deals");
   revalidatePath("/tasks");
   redirect(`/deals/${deal!.id}`);

@@ -689,3 +689,59 @@ export const backups = pgTable("backups", {
   startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
 });
+
+/**
+ * Templates > Automations: when a deal moves into a stage (or any stage), for all deals or one deal,
+ * add a task, send an email or send a text. Runs once per deal per stage (see automation_runs).
+ */
+export const automations = pgTable("automations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name"),
+  active: boolean("active").notNull().default(true),
+  /** null = any stage. */
+  stageId: uuid("stage_id").references(() => stages.id, { onDelete: "cascade" }),
+  /** null = all deals. */
+  dealId: uuid("deal_id").references(() => deals.id, { onDelete: "cascade" }),
+  /** task | email | sms */
+  action: text("action").notNull().default("task"),
+  /** Email or text template to send; null = the custom subject/body below. */
+  templateId: uuid("template_id").references(() => templates.id, { onDelete: "set null" }),
+  /** Task title or email subject. */
+  subject: text("subject"),
+  /** Task notes, email body (HTML) or text message. */
+  body: text("body"),
+  taskType: text("task_type").notNull().default("todo"),
+  priority: text("priority").notNull().default("medium"),
+  dueDays: integer("due_days").notNull().default(0),
+  /** HH:MM local time the task is due. */
+  dueTime: text("due_time").notNull().default("09:00"),
+  /** "busy" = put the task on the owner's Google Calendar at its due time; null = don't. */
+  calendar: text("calendar"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  /** Only stage moves after this time run it (set on every save, so editing never re-runs old moves). */
+  armedAt: timestamp("armed_at", { withTimezone: true }).notNull().defaultNow(),
+  ...timestamps,
+});
+
+/** Each time an automation ran on a deal: once per automation, deal and stage. */
+export const automationRuns = pgTable(
+  "automation_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    automationId: uuid("automation_id")
+      .notNull()
+      .references(() => automations.id, { onDelete: "cascade" }),
+    dealId: uuid("deal_id")
+      .notNull()
+      .references(() => deals.id, { onDelete: "cascade" }),
+    stageId: uuid("stage_id").notNull(),
+    /** running | done | failed | skipped */
+    status: text("status").notNull().default("running"),
+    detail: text("detail"),
+    activityId: uuid("activity_id"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("automation_runs_once_idx").on(t.automationId, t.dealId, t.stageId), index("automation_runs_at_idx").on(t.at)],
+);
+
+export type Automation = typeof automations.$inferSelect;

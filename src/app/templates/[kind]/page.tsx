@@ -7,6 +7,7 @@ import { isContactGroup, typedContact } from "@/lib/groups";
 import { getContactOptions, toGroupOptions } from "@/lib/contact-options";
 import { getContactsByIds, getStages, listTemplates } from "@/lib/queries";
 import { sequencesByTemplate } from "@/lib/sequences";
+import { AutomationsView } from "@/components/automations-view";
 import { SequencesView } from "@/components/sequences-view";
 import { TemplatesTabs } from "@/components/templates-tabs";
 
@@ -23,6 +24,7 @@ export default async function TemplatesPage({
 }) {
   const { kind } = await params;
   if (kind === "sequences") return <SequencesView searchParams={await searchParams} />;
+  if (kind === "automations") return <AutomationsView />;
   if (kind !== "email" && kind !== "sms") notFound();
   const { id, new: isNew, q } = await searchParams;
   const [all, usedIn] = await Promise.all([listTemplates(kind), sequencesByTemplate()]);
