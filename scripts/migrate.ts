@@ -57,10 +57,60 @@ async function main() {
       });
       console.log(`Applied ${e.tag}${skipped ? ` (${skipped} statement(s) were already there)` : ""}.`);
     }
+    await addMissing(sql, dir, journal);
     console.log("Database is up to date.");
   } finally {
     await sql.end();
   }
+}
+
+type Col = { name: string; type: string; typeSchema?: string; primaryKey?: boolean; notNull?: boolean; default?: unknown };
+type Snapshot = {
+  enums: Record<string, { name: string; schema: string; values: string[] }>;
+  tables: Record<string, { name: string; schema: string; columns: Record<string, Col> }>;
+};
+
+/** Add enum values and columns from the newest snapshot that the database doesn't have yet. */
+async function addMissing(sql: postgres.Sql, dir: string, journal: Journal) {
+  const last = journal.entries.at(-1);
+  if (!last) return;
+  let snap: Snapshot;
+  try {
+    snap = JSON.parse(readFileSync(path.join(dir, `meta/${String(last.idx).padStart(4, "0")}_snapshot.json`), "utf8"));
+  } catch {
+    console.log("No snapshot for the newest migration; skipping the column check.");
+    return;
+  }
+  const q = (id: string) => `"${id.replaceAll('"', '""')}"`;
+  const have = new Set(
+    (await sql<{ t: string; c: string }[]>`select table_name as t, column_name as c from information_schema.columns where table_schema = 'public'`).map((r) => `${r.t}.${r.c}`),
+  );
+  const tables = new Set((await sql<{ t: string }[]>`select table_name as t from information_schema.tables where table_schema = 'public'`).map((r) => r.t));
+  const enumVals = new Set(
+    (await sql<{ e: string; v: string }[]>`select t.typname as e, x.enumlabel as v from pg_type t join pg_enum x on x.enumtypid = t.oid`).map((r) => `${r.e}.${r.v}`),
+  );
+  const enumNames = new Set([...enumVals].map((k) => k.split(".")[0]));
+  const fixes: string[] = [];
+  for (const e of Object.values(snap.enums ?? {})) {
+    if (!enumNames.has(e.name)) fixes.push(`CREATE TYPE ${q(e.schema)}.${q(e.name)} AS ENUM(${e.values.map((v) => `'${v.replaceAll("'", "''")}'`).join(", ")})`);
+    else for (const v of e.values) if (!enumVals.has(`${e.name}.${v}`)) fixes.push(`ALTER TYPE ${q(e.schema)}.${q(e.name)} ADD VALUE IF NOT EXISTS '${v.replaceAll("'", "''")}'`);
+  }
+  for (const t of Object.values(snap.tables)) {
+    if (!tables.has(t.name)) continue; // whole tables come from the migration files
+    for (const c of Object.values(t.columns)) {
+      if (have.has(`${t.name}.${c.name}`) || c.primaryKey) continue;
+      const type = c.typeSchema ? `${q(c.typeSchema)}.${q(c.type)}` : c.type;
+      const def = c.default !== undefined ? ` DEFAULT ${c.default}` : "";
+      // NOT NULL only with a default, so existing rows get a value.
+      const nn = c.notNull && c.default !== undefined ? " NOT NULL" : "";
+      fixes.push(`ALTER TABLE ${q(t.name)} ADD COLUMN IF NOT EXISTS ${q(c.name)} ${type}${def}${nn}`);
+    }
+  }
+  for (const f of fixes) {
+    await sql.unsafe(f);
+    console.log(`  added: ${f}`);
+  }
+  console.log(fixes.length ? `Added ${fixes.length} missing column(s)/value(s).` : "No missing columns.");
 }
 
 main().catch((err) => {
