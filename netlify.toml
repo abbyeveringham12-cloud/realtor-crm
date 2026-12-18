@@ -1,5 +1,7 @@
 [build]
-  command = "npm run build"
+  # Bring the live database up to date first (same DATABASE_URL the site uses; only adds things),
+  # so a deploy can never ship code that expects columns the database doesn't have.
+  command = "npm run db:migrate && npm run build"
   # To save Netlify build credits, uncomment the next line so only the production branch builds
   # (deploy previews and branch deploys are skipped).
   # ignore = 'test "$CONTEXT" != "production"'

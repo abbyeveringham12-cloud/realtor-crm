@@ -14,11 +14,18 @@ export const viewport: Viewport = appViewport;
 export const metadata: Metadata = { title: brand.appName, applicationName: brand.appName, appleWebApp };
 
 /** Signed in with Google, but their CRM account was removed (or never invited): show nothing from the CRM. */
-async function NoAccess() {
+async function NoAccess({ problem }: { problem: string | null }) {
   return (
     <div className="flex min-h-screen items-center justify-center">
       <div className="card w-full max-w-sm p-8 text-center">
-        <p className="text-sm text-slate-600">This Google account doesn&apos;t have access to {brand.appName}. Ask an admin to invite you.</p>
+        {problem ? (
+          <>
+            <p className="text-sm text-slate-600">{brand.appName} couldn&apos;t load your account. This is a problem on our side, not with your Google account.</p>
+            <p className="mt-3 break-words rounded bg-slate-50 p-2 text-left font-mono text-xs text-slate-500">{problem}</p>
+          </>
+        ) : (
+          <p className="text-sm text-slate-600">This Google account doesn&apos;t have access to {brand.appName}. Ask an admin to invite you.</p>
+        )}
         <form
           className="mt-6"
           action={async () => {
@@ -35,7 +42,16 @@ async function NoAccess() {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const signedIn = authDisabled || !!(await auth())?.user;
-  const me = signedIn ? await currentUser().catch(() => null) : null;
+  // A database error is shown as such (not as "no access"), so a broken update is obvious.
+  let problem: string | null = null;
+  const me = signedIn
+    ? await currentUser().catch((e) => {
+        console.error("[currentUser]", e);
+        const err = (e as { cause?: unknown })?.cause ?? e; // drizzle wraps the Postgres error in `cause`
+        problem = (err instanceof Error ? err.message : String(err)).replace(/postgres(ql)?:\/\/[^\s]+/g, "[database]").slice(0, 300);
+        return null;
+      })
+    : null;
   const blocked = !authDisabled && signedIn && !me;
   return (
     <html lang="en">
@@ -47,7 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         {blocked ? (
-          <NoAccess />
+          <NoAccess problem={problem} />
         ) : (
           <>
             <Nav />
