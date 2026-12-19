@@ -99,23 +99,27 @@ function NavDropdown({ item, active }: { item: NavItem; active: boolean }) {
 
 /**
  * Phone header menu: a "Menu" button that drops a full-width panel down under the header,
- * listing every page (sub-pages indented under their parent), the search box and sign out.
+ * listing every page, the search box and sign out. Pages with sub-pages (Deals, Agreements, Templates)
+ * are collapsed under a down arrow; tap the name to slide the sub-pages open.
  */
 export function MobileMenu({ signOut, email }: { signOut?: React.ReactNode; email?: string | null }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  // The page you tap turns pink straight away (the "you're here" colour), before it finishes loading.
+  const [tapped, setTapped] = useState<string | null>(null);
   // Close when a page is picked.
   const [lastPath, setLastPath] = useState(path);
   if (path !== lastPath) {
     setLastPath(path);
     setOpen(false);
+    setTapped(null);
   }
-  const isActive = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
+  const isActive = (href: string) => (tapped ? tapped === href : href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { setTapped(null); setOpen((o) => !o); }}
         className="flex items-center gap-2 py-2 pl-3 text-sm font-semibold text-white"
         aria-expanded={open}
       >
@@ -134,24 +138,14 @@ export function MobileMenu({ signOut, email }: { signOut?: React.ReactNode; emai
           <nav className="py-2">
             {links.map((l) =>
               l.children ? (
-                <div key={l.href} className="border-y border-white/10 bg-white/5 py-1">
-                  <div className="flex items-center gap-3 px-5 pb-1 pt-3 text-lg font-semibold"><Icon name={l.icon} className="size-5" />{l.label}</div>
-                  {l.children.map((c) => (
-                    <Link
-                      key={c.href}
-                      href={c.href}
-                      className={clsx("block py-2.5 pl-13 pr-8 text-base font-semibold", isActive(c.href) ? "text-brand-pink" : "text-brand-sky")}
-                    >
-                      {c.label}
-                    </Link>
-                  ))}
-                </div>
+                <MenuGroup key={l.href} item={l} isActive={isActive} onTap={setTapped} />
               ) : (
                 <Link
                   key={l.href}
                   href={l.href}
                   {...ext(l)}
-                  className={clsx("flex items-center gap-3 px-5 py-3 text-lg font-semibold", isActive(l.href) ? "text-brand-pink" : "text-white")}
+                  onClick={() => { if (!l.external) setTapped(l.href); }}
+                  className={clsx("flex items-center gap-3 px-5 py-3 text-lg font-semibold active:bg-white/10", isActive(l.href) ? "text-brand-pink" : "text-white")}
                 >
                   <Icon name={l.icon} className="size-5" />
                   {l.label}
@@ -168,5 +162,43 @@ export function MobileMenu({ signOut, email }: { signOut?: React.ReactNode; emai
         </div>
       )}
     </>
+  );
+}
+
+/** Phone menu item with sub-pages: tap to slide them open or closed. Starts open if you're on one of them. */
+function MenuGroup({ item, isActive, onTap }: { item: NavItem; isActive: (href: string) => boolean; onTap: (href: string) => void }) {
+  const here = item.children!.some((c) => isActive(c.href));
+  const [open, setOpen] = useState(here);
+  return (
+    <div className={clsx("transition-colors", open && "bg-white/5")}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className={clsx("flex w-full items-center gap-3 px-5 py-3 text-left text-lg font-semibold active:bg-white/10", here ? "text-brand-pink" : "text-white")}
+      >
+        <Icon name={item.icon} className="size-5" />
+        {item.label}
+        <svg viewBox="0 0 20 20" className={clsx("ml-auto size-5 transition-transform duration-200", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M5 8l5 5 5-5" />
+        </svg>
+      </button>
+      <div className={clsx("grid transition-[grid-template-rows] duration-200 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+        <div className="overflow-hidden">
+          {item.children!.map((c) => (
+            <Link
+              key={c.href}
+              href={c.href}
+              tabIndex={open ? undefined : -1}
+              onClick={() => onTap(c.href)}
+              className={clsx("block py-2.5 pl-13 pr-8 text-base font-semibold active:bg-white/10", isActive(c.href) ? "text-brand-pink" : "text-brand-sky")}
+            >
+              {c.label}
+            </Link>
+          ))}
+          <div className="h-1" />
+        </div>
+      </div>
+    </div>
   );
 }

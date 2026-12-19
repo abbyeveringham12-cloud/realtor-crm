@@ -142,3 +142,30 @@ body {
 @utility subtab-on {
   @apply subtab border-brand-600 text-[#1d2833];
 }
+
+/*
+ * Tap feedback: anything you can press darkens a little while it's held (then eases back),
+ * and cards / deal tiles / dashboard boxes flash a brand-colour border, so every tap visibly "takes".
+ */
+@layer base {
+  :is(a, button, [role="button"], [role="menuitem"], summary, label, .cursor-pointer) {
+    transition-property: filter, color, background-color, border-color, box-shadow;
+    transition-duration: 0.3s;
+    transition-timing-function: ease-out;
+  }
+  :is(a, button, [role="button"], [role="menuitem"], summary, label, .cursor-pointer):active:not(:disabled) {
+    filter: brightness(0.86);
+    transition-duration: 0s;
+  }
+}
+/* Deal tiles sit inside the drag handle: flash the tile's border without greying the whole tile. */
+:is(a, button, [role="button"]):has(.tap-flash):active { filter: none; }
+.tap-flash, a.card {
+  transition: box-shadow 0.5s ease-out, border-color 0.5s ease-out, filter 0.3s ease-out;
+}
+.tap-flash:active, a.card:active {
+  box-shadow: 0 0 0 3px var(--color-brand-500), 0 0 12px 2px color-mix(in srgb, var(--color-brand-500) 35%, transparent);
+  border-color: var(--color-brand-500);
+  filter: brightness(0.97);
+  transition-duration: 0s;
+}

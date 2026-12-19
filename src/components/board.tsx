@@ -348,7 +348,7 @@ export function Tile({ deal, dragging, selected, accent }: { deal: BoardTile; dr
   return (
     <article
       className={clsx(
-        "cursor-pointer rounded-md border bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:border-brand-500",
+        "tap-flash cursor-pointer rounded-md border bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:border-brand-500",
         selected ? "border-brand-500 ring-2 ring-brand-500" : "border-slate-200",
         dragging && "rotate-2 cursor-grabbing shadow-lg",
       )}
