@@ -93,7 +93,7 @@ export function DashboardBanner() {
           <span className={`text-sm ${sub}`}>{now ? now.toLocaleDateString("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric" }) : ""}</span>
         </div>
         {w && (
-          <div className="ml-auto flex items-center gap-3">
+          <div className="flex items-center gap-3 sm:ml-auto">
             {w.icon && <img src={w.icon} alt="" width={30} height={30} className="size-7 rounded bg-white/90 p-0.5" />}
             <span className="text-2xl font-semibold tabular-nums">{deg(w.temp)}</span>
             <span className={`text-sm leading-tight ${sub}`}>
